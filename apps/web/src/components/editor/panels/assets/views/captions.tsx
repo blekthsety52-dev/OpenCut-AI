@@ -37,6 +37,17 @@ import type { TimelineElement } from "@/types/timeline";
 import { useBackgroundTasksStore } from "@/stores/background-tasks-store";
 import { downloadBlob } from "@/utils/browser";
 import { NLLB_LANGUAGES } from "@/lib/nllb-languages";
+import {
+	SubtitleStyleEditor,
+	DEFAULT_SUBTITLE_STYLE,
+	type SubtitleStyle,
+} from "@/components/editor/ai/subtitle-style-editor";
+import { buildTimedCaptionChunks } from "@/lib/transcription/caption";
+import {
+	styleToElementProps,
+	buildCaptionAnimation,
+} from "@/lib/transcription/caption-style";
+import { Slider } from "@/components/ui/slider";
 
 interface SubtitleTrackInfo {
 	trackId: string;
@@ -109,11 +120,15 @@ async function translateSegments(
 
 	// 2. Sarvam fallback (Indian languages only, cloud).
 	if (shouldUseSarvamTranslation(sourceCode, targetCode)) {
-		const sourceSarvamCode = SARVAM_LANGUAGE_MAP[sourceCode] || `${sourceCode}-IN`;
-		const targetSarvamCode = SARVAM_LANGUAGE_MAP[targetCode] || `${targetCode}-IN`;
+		const sourceSarvamCode =
+			SARVAM_LANGUAGE_MAP[sourceCode] || `${sourceCode}-IN`;
+		const targetSarvamCode =
+			SARVAM_LANGUAGE_MAP[targetCode] || `${targetCode}-IN`;
 		const out: { text: string; start: number; end: number }[] = [];
 		for (let i = 0; i < segments.length; i++) {
-			onProgress?.(`Translating to ${targetName} (Sarvam) ${i + 1}/${segments.length}`);
+			onProgress?.(
+				`Translating to ${targetName} (Sarvam) ${i + 1}/${segments.length}`,
+			);
 			try {
 				const result = await aiClient.sarvamTranslate(
 					segments[i].text,
@@ -139,8 +154,12 @@ async function translateSegments(
 		const batch = segments.slice(i, i + BATCH_SIZE);
 		const batchIndex = Math.floor(i / BATCH_SIZE) + 1;
 		const totalBatches = Math.ceil(segments.length / BATCH_SIZE);
-		onProgress?.(`Translating to ${targetName} (LLM) ${batchIndex}/${totalBatches}`);
-		const numberedLines = batch.map((seg, idx) => `${idx + 1}. ${seg.text}`).join("\n");
+		onProgress?.(
+			`Translating to ${targetName} (LLM) ${batchIndex}/${totalBatches}`,
+		);
+		const numberedLines = batch
+			.map((seg, idx) => `${idx + 1}. ${seg.text}`)
+			.join("\n");
 		const translated = await aiClient.translateText(numberedLines, targetName);
 		const lines = translated
 			.split("\n")
@@ -158,7 +177,8 @@ async function translateSegments(
 }
 
 export function Captions() {
-	const [selectedEngine, setSelectedEngine] = useState<TranscriptionEngine>("whisper");
+	const [selectedEngine, setSelectedEngine] =
+		useState<TranscriptionEngine>("whisper");
 	const [selectedLanguage, setSelectedLanguage] =
 		useState<TranscriptionLanguage>("auto");
 	const [isProcessing, setIsProcessing] = useState(false);
@@ -168,16 +188,23 @@ export function Captions() {
 	const [translateLanguage, setTranslateLanguage] = useState("es");
 	const [isTranslating, setIsTranslating] = useState(false);
 	const [translatingStep, setTranslatingStep] = useState("");
+	const [captionStyle, setCaptionStyle] = useState<SubtitleStyle>(
+		DEFAULT_SUBTITLE_STYLE,
+	);
+	const [maxCaptionDuration, setMaxCaptionDuration] = useState(3.5);
+	const [maxCaptionChars, setMaxCaptionChars] = useState(42);
+	const [showStyleEditor, setShowStyleEditor] = useState(false);
 	const containerRef = useRef<HTMLDivElement>(null);
 	const segments = useTranscriptStore((s) => s.segments);
 	const editor = useEditor();
 
 	// Determine which languages to show based on engine
-	const availableLanguages = selectedEngine === "sarvam"
-		? SARVAM_STT_LANGUAGES
-		: selectedEngine === "smallest"
-			? SMALLEST_STT_LANGUAGES
-			: WHISPER_LANGUAGES;
+	const availableLanguages =
+		selectedEngine === "sarvam"
+			? SARVAM_STT_LANGUAGES
+			: selectedEngine === "smallest"
+				? SMALLEST_STT_LANGUAGES
+				: WHISPER_LANGUAGES;
 
 	// Filter out tracks that no longer exist on the timeline (user may have deleted them)
 	const timelineTracks = editor.timeline.getTracks();
@@ -197,7 +224,11 @@ export function Captions() {
 		if (selectedEngine === "sarvam") return "sarvam";
 		if (selectedEngine === "smallest") return "smallest";
 		// Auto-switch to Sarvam if an Indian language is explicitly selected with Whisper
-		if (langCode !== "auto" && isSarvamSTTSupported(langCode) && !WHISPER_LANGUAGES.some(l => l.code === langCode)) {
+		if (
+			langCode !== "auto" &&
+			isSarvamSTTSupported(langCode) &&
+			!WHISPER_LANGUAGES.some((l) => l.code === langCode)
+		) {
 			return "sarvam";
 		}
 		return "whisper";
@@ -212,7 +243,12 @@ export function Captions() {
 			setError(null);
 
 			const engine = getEffectiveEngine(selectedLanguage);
-			const engineLabel = engine === "sarvam" ? "Sarvam AI" : engine === "smallest" ? "Smallest AI" : "Whisper";
+			const engineLabel =
+				engine === "sarvam"
+					? "Sarvam AI"
+					: engine === "smallest"
+						? "Smallest AI"
+						: "Whisper";
 
 			bgTasks.addTask({
 				id: taskId,
@@ -243,7 +279,8 @@ export function Captions() {
 						(track.type === "video" || track.type === "audio") &&
 						hasMediaId(element as TimelineElement)
 					) {
-						foundMediaId = (element as TimelineElement & { mediaId: string }).mediaId;
+						foundMediaId = (element as TimelineElement & { mediaId: string })
+							.mediaId;
 						break;
 					}
 				}
@@ -251,7 +288,9 @@ export function Captions() {
 			}
 
 			if (!foundMediaId) {
-				setError("No video or audio found on the timeline. Import a file first.");
+				setError(
+					"No video or audio found on the timeline. Import a file first.",
+				);
 				return;
 			}
 
@@ -266,7 +305,9 @@ export function Captions() {
 
 			// Send to appropriate transcription service
 			setProcessingStep(`Transcribing via ${engineLabel}...`);
-			bgTasks.updateTask(taskId, { progress: `Transcribing via ${engineLabel}...` });
+			bgTasks.updateTask(taskId, {
+				progress: `Transcribing via ${engineLabel}...`,
+			});
 
 			// Ensure the file has a proper extension — the backend rejects files without one
 			const mimeToExt: Record<string, string> = {
@@ -286,7 +327,8 @@ export function Captions() {
 
 			let file = mediaAsset.file;
 			const fileName = file.name || "";
-			const hasExtension = fileName.includes(".") && (fileName.split(".").pop()?.length ?? 0) > 0;
+			const hasExtension =
+				fileName.includes(".") && (fileName.split(".").pop()?.length ?? 0) > 0;
 
 			if (!hasExtension) {
 				const ext = mimeToExt[file.type] || ".mp4";
@@ -297,9 +339,10 @@ export function Captions() {
 			let result: TranscriptionResult;
 			if (engine === "sarvam") {
 				// Use Sarvam AI for Indian languages
-				const sarvamLangCode = selectedLanguage === "auto"
-					? undefined
-					: SARVAM_LANGUAGE_MAP[selectedLanguage] || undefined;
+				const sarvamLangCode =
+					selectedLanguage === "auto"
+						? undefined
+						: SARVAM_LANGUAGE_MAP[selectedLanguage] || undefined;
 				result = await aiClient.sarvamTranscribe(file, sarvamLangCode);
 			} else if (engine === "smallest") {
 				// Use Smallest AI Pulse for multilingual STT
@@ -307,7 +350,8 @@ export function Captions() {
 				result = await aiClient.smallestTranscribe(file, language);
 			} else {
 				// Use Whisper (local)
-				const language = selectedLanguage === "auto" ? undefined : selectedLanguage;
+				const language =
+					selectedLanguage === "auto" ? undefined : selectedLanguage;
 				result = await aiClient.transcribe(file, language);
 			}
 
@@ -318,22 +362,31 @@ export function Captions() {
 
 			// Filter out hallucinated segments beyond the actual duration
 			// For Sarvam results, also allow Indic Unicode ranges through
-			const validSegments = result.segments.filter((seg) => {
-				if (seg.start >= timelineDuration) return false;
-				// Keep Latin, Cyrillic, CJK, Kana, Devanagari, Bengali, Gurmukhi, Gujarati,
-			// Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala, Arabic/Nastaliq (Urdu),
-			// Meitei (Manipuri), Ol Chiki (Santali)
-			const cleanText = seg.text.replace(/[^a-zA-Z0-9\u00C0-\u024F\u0400-\u04FF\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F\u0D80-\u0DFF\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\uABC0-\uABFF\u1C50-\u1C7F]/g, "").trim();
-				if (cleanText.length === 0) return false;
-				if (seg.end <= seg.start) return false;
-				return true;
-			}).map((seg) => ({
-				...seg,
-				end: Math.min(seg.end, timelineDuration),
-			}));
+			const validSegments = result.segments
+				.filter((seg) => {
+					if (seg.start >= timelineDuration) return false;
+					// Keep Latin, Cyrillic, CJK, Kana, Devanagari, Bengali, Gurmukhi, Gujarati,
+					// Oriya, Tamil, Telugu, Kannada, Malayalam, Sinhala, Arabic/Nastaliq (Urdu),
+					// Meitei (Manipuri), Ol Chiki (Santali)
+					const cleanText = seg.text
+						.replace(
+							/[^a-zA-Z0-9\u00C0-\u024F\u0400-\u04FF\u4E00-\u9FFF\u3040-\u309F\u30A0-\u30FF\u0900-\u097F\u0980-\u09FF\u0A00-\u0A7F\u0A80-\u0AFF\u0B00-\u0B7F\u0B80-\u0BFF\u0C00-\u0C7F\u0C80-\u0CFF\u0D00-\u0D7F\u0D80-\u0DFF\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF\uABC0-\uABFF\u1C50-\u1C7F]/g,
+							"",
+						)
+						.trim();
+					if (cleanText.length === 0) return false;
+					if (seg.end <= seg.start) return false;
+					return true;
+				})
+				.map((seg) => ({
+					...seg,
+					end: Math.min(seg.end, timelineDuration),
+				}));
 
 			if (validSegments.length === 0) {
-				setError("No speech detected in the video. Try a different language or check that the video has audio.");
+				setError(
+					"No speech detected in the video. Try a different language or check that the video has audio.",
+				);
 				return;
 			}
 
@@ -343,23 +396,27 @@ export function Captions() {
 				text: seg.text,
 				start: seg.start,
 				end: seg.end,
-				words: seg.words && seg.words.length > 0
-					? seg.words.map((w) => ({
-						word: w.word,
-						start: w.start,
-						end: w.end,
-						confidence: w.confidence,
-					}))
-					: seg.text.trim().split(/\s+/).map((word, wordIndex, arr) => {
-						const segDuration = seg.end - seg.start;
-						const wordDuration = segDuration / arr.length;
-						return {
-							word,
-							start: seg.start + wordIndex * wordDuration,
-							end: seg.start + (wordIndex + 1) * wordDuration,
-							confidence: 0.9,
-						};
-					}),
+				words:
+					seg.words && seg.words.length > 0
+						? seg.words.map((w) => ({
+								word: w.word,
+								start: w.start,
+								end: w.end,
+								confidence: w.confidence,
+							}))
+						: seg.text
+								.trim()
+								.split(/\s+/)
+								.map((word, wordIndex, arr) => {
+									const segDuration = seg.end - seg.start;
+									const wordDuration = segDuration / arr.length;
+									return {
+										word,
+										start: seg.start + wordIndex * wordDuration,
+										end: seg.start + (wordIndex + 1) * wordDuration,
+										confidence: 0.9,
+									};
+								}),
 			}));
 
 			useTranscriptStore.getState().setSegments(transcriptSegments);
@@ -369,7 +426,9 @@ export function Captions() {
 			// Run both in parallel: speaker labels and emotion annotations.
 			const speakerChangeTimes: number[] = [];
 			setProcessingStep("Detecting speakers & emotions...");
-			bgTasks.updateTask(taskId, { progress: "Detecting speakers & emotions..." });
+			bgTasks.updateTask(taskId, {
+				progress: "Detecting speakers & emotions...",
+			});
 
 			const speakerPromise = aiClient.analyzeSpeakers(file).catch((err) => {
 				console.warn("Speaker diarization failed:", err);
@@ -380,10 +439,15 @@ export function Captions() {
 				return null;
 			});
 
-			const [speakerResult, emotionResult] = await Promise.all([speakerPromise, emotionPromise]);
+			const [speakerResult, emotionResult] = await Promise.all([
+				speakerPromise,
+				emotionPromise,
+			]);
 
 			if (speakerResult && speakerResult.segments.length > 0) {
-				useTranscriptStore.getState().applySpeakerDiarization(speakerResult.segments);
+				useTranscriptStore
+					.getState()
+					.applySpeakerDiarization(speakerResult.segments);
 
 				// Collect speaker change boundaries for auto-cuts
 				for (let i = 1; i < speakerResult.segments.length; i++) {
@@ -444,7 +508,8 @@ export function Captions() {
 
 					if (splitCount > 0) {
 						toast.success(`Video split into ${splitCount + 1} segments`, {
-							description: "Delete or reorder segments in the transcript panel to edit the video.",
+							description:
+								"Delete or reorder segments in the transcript panel to edit the video.",
 						});
 					}
 				} catch (splitError) {
@@ -457,16 +522,21 @@ export function Captions() {
 			for (const track of tracksAfterSplit) {
 				if (track.type !== "video") continue;
 				for (const el of track.elements) {
-					const videoEl = el as TimelineElement & { mediaId?: string; muted?: boolean };
+					const videoEl = el as TimelineElement & {
+						mediaId?: string;
+						muted?: boolean;
+					};
 					if (!videoEl.mediaId || videoEl.muted) continue;
 
 					// Mute the video element and create a matching audio element
 					editor.timeline.updateElements({
-						updates: [{
-							trackId: track.id,
-							elementId: el.id,
-							updates: { muted: true },
-						}],
+						updates: [
+							{
+								trackId: track.id,
+								elementId: el.id,
+								updates: { muted: true },
+							},
+						],
 					});
 
 					editor.timeline.insertElement({
@@ -500,13 +570,23 @@ export function Captions() {
 			});
 		} catch (err) {
 			console.error("Transcription failed:", err);
-			const message = err instanceof Error ? err.message : "An unexpected error occurred";
-			if (message.includes("Cannot connect") || message.includes("connection_refused")) {
-				setError("Cannot connect to AI backend. Make sure it is running (docker compose up -d).");
+			const message =
+				err instanceof Error ? err.message : "An unexpected error occurred";
+			if (
+				message.includes("Cannot connect") ||
+				message.includes("connection_refused")
+			) {
+				setError(
+					"Cannot connect to AI backend. Make sure it is running (docker compose up -d).",
+				);
 			} else if (message.includes("Sarvam API key")) {
-				setError("Sarvam API key is not configured. Add OPENCUTAI_SARVAM_API_KEY to your environment.");
+				setError(
+					"Sarvam API key is not configured. Add OPENCUTAI_SARVAM_API_KEY to your environment.",
+				);
 			} else if (message.includes("Smallest AI API key")) {
-				setError("Smallest AI API key is not configured. Add it in Settings > API Keys, or set OPENCUTAI_SMALLEST_API_KEY in your environment.");
+				setError(
+					"Smallest AI API key is not configured. Add it in Settings > API Keys, or set OPENCUTAI_SMALLEST_API_KEY in your environment.",
+				);
 			} else {
 				setError(message);
 			}
@@ -524,7 +604,7 @@ export function Captions() {
 	const addSubtitleTrack = ({
 		subtitleSegments,
 		languageLabel,
-		yOffset = 0.38,
+		extraYOffset = 0,
 	}: {
 		subtitleSegments: {
 			text: string;
@@ -533,7 +613,7 @@ export function Captions() {
 			words?: { word: string; start: number; end: number }[];
 		}[];
 		languageLabel: string;
-		yOffset?: number;
+		extraYOffset?: number;
 	}) => {
 		const trackId = editor.timeline.addTrack({ type: "text", index: 0 });
 		editor.timeline.renameTrack({
@@ -541,7 +621,12 @@ export function Captions() {
 			name: `Subs: ${languageLabel}`,
 		});
 		const canvasSize = editor.project.getActive().settings.canvasSize;
-		const subtitleY = canvasSize.height * yOffset;
+		const styleProps = styleToElementProps({
+			style: captionStyle,
+			canvasHeight: canvasSize.height,
+			extraYOffset,
+		});
+		const baseY = styleProps.transform.position.y;
 
 		for (let i = 0; i < subtitleSegments.length; i++) {
 			const seg = subtitleSegments[i];
@@ -561,27 +646,15 @@ export function Captions() {
 					content: seg.text,
 					duration: seg.end - seg.start,
 					startTime: seg.start,
-					fontSize: 4,
-					fontWeight: "bold",
-					color: "#ffffff",
-					highlightColor: "#FACC15",
+					...styleProps,
 					...(wordTimings && wordTimings.length > 0 ? { wordTimings } : {}),
 					textAlign: "center",
-					background: {
-						enabled: true,
-						color: "#000000",
-						cornerRadius: 4,
-						paddingX: 12,
-						paddingY: 6,
-						offsetX: 0,
-						offsetY: 0,
-					},
 					opacity: 0.95,
-					transform: {
-						scale: 1,
-						position: { x: 0, y: subtitleY },
-						rotate: 0,
-					},
+					animations: buildCaptionAnimation({
+						style: captionStyle,
+						baseY,
+						elementId: `${trackId}-${i}`,
+					}),
 				},
 			});
 		}
@@ -593,18 +666,25 @@ export function Captions() {
 		const currentSegments = useTranscriptStore.getState().segments;
 		if (currentSegments.length === 0) return;
 
+		const chunks = buildTimedCaptionChunks({
+			segments: currentSegments,
+			maxDuration: maxCaptionDuration,
+			maxChars: maxCaptionChars,
+		});
+		if (chunks.length === 0) {
+			toast.error("No captionable speech found in the transcript.");
+			return;
+		}
+
 		const trackId = addSubtitleTrack({
-			subtitleSegments: currentSegments.map((seg) => ({
-				text: seg.text,
-				start: seg.start,
-				end: seg.end,
-				words: seg.words,
-			})),
+			subtitleSegments: chunks,
 			languageLabel: "Subtitle",
 		});
 
 		setSubtitleTracks((prev) => [...prev, { trackId, language: "original" }]);
-		toast.success("Subtitles added with word highlighting");
+		toast.success(`${chunks.length} captions added`, {
+			description: `Style: ${captionStyle.animation} · max ${maxCaptionDuration}s / ${maxCaptionChars} chars`,
+		});
 	};
 
 	const handleTranslateAndAdd = async () => {
@@ -638,12 +718,26 @@ export function Captions() {
 				},
 			});
 
-			// Place translated subtitles slightly above the original ones
-			const yOffset = activeSubtitleTracks.length > 0 ? 0.28 : 0.38;
+			// Chunk translated text with the same timing rules, and stack it
+			// above the original subtitle track when one exists.
+			const translatedChunks = buildTimedCaptionChunks({
+				segments: translatedSegments.map((seg, index) => ({
+					id: index,
+					text: seg.text,
+					start: seg.start,
+					end: seg.end,
+					words: [],
+				})),
+				maxDuration: maxCaptionDuration,
+				maxChars: maxCaptionChars,
+			});
+			const canvasHeight =
+				editor.project.getActive().settings.canvasSize.height;
 			const trackId = addSubtitleTrack({
-				subtitleSegments: translatedSegments,
+				subtitleSegments: translatedChunks,
 				languageLabel: `${targetLang.name}`,
-				yOffset,
+				extraYOffset:
+					activeSubtitleTracks.length > 0 ? -canvasHeight * 0.12 : 0,
 			});
 
 			setSubtitleTracks((prev) => [
@@ -671,8 +765,7 @@ export function Captions() {
 			});
 		} catch (err) {
 			console.error("Translation failed:", err);
-			const message =
-				err instanceof Error ? err.message : "Translation failed";
+			const message = err instanceof Error ? err.message : "Translation failed";
 			if (
 				message.includes("Cannot connect") ||
 				message.includes("connection_refused")
@@ -681,9 +774,13 @@ export function Captions() {
 					"Cannot connect to AI backend. Make sure it is running and an LLM model is loaded.",
 				);
 			} else if (message.includes("Sarvam API key")) {
-				setError("Sarvam API key is not configured. Add OPENCUTAI_SARVAM_API_KEY to your environment.");
+				setError(
+					"Sarvam API key is not configured. Add OPENCUTAI_SARVAM_API_KEY to your environment.",
+				);
 			} else if (message.includes("Smallest AI API key")) {
-				setError("Smallest AI key is not configured. Add it in Settings > API Keys, or set OPENCUTAI_SMALLEST_API_KEY in your environment.");
+				setError(
+					"Smallest AI key is not configured. Add it in Settings > API Keys, or set OPENCUTAI_SMALLEST_API_KEY in your environment.",
+				);
 			} else {
 				setError(message);
 			}
@@ -786,7 +883,8 @@ export function Captions() {
 		<PanelView title="Transcript" ref={containerRef}>
 			<div className="flex flex-col gap-5">
 				<p className="text-xs text-muted-foreground leading-relaxed">
-					Transcribe your video to edit it like a document. Delete sections, remove filler words, or reorder segments.
+					Transcribe your video to edit it like a document. Delete sections,
+					remove filler words, or reorder segments.
 				</p>
 
 				{/* ── Engine Selector ── */}
@@ -797,9 +895,7 @@ export function Captions() {
 							<SelectValue />
 						</SelectTrigger>
 						<SelectContent>
-							<SelectItem value="whisper">
-								Whisper (Local)
-							</SelectItem>
+							<SelectItem value="whisper">Whisper (Local)</SelectItem>
 							<SelectItem value="sarvam">
 								Sarvam AI (Indian Languages)
 							</SelectItem>
@@ -835,19 +931,19 @@ export function Captions() {
 										<SelectLabel className="text-[10px] text-muted-foreground px-2">
 											Indian Regional Languages
 										</SelectLabel>
-										{SARVAM_STT_LANGUAGES.filter(l => l.code !== "en").map((language) => (
-											<SelectItem key={language.code} value={language.code}>
-												{language.name}
-											</SelectItem>
-										))}
+										{SARVAM_STT_LANGUAGES.filter((l) => l.code !== "en").map(
+											(language) => (
+												<SelectItem key={language.code} value={language.code}>
+													{language.name}
+												</SelectItem>
+											),
+										)}
 									</SelectGroup>
 									<SelectGroup>
 										<SelectLabel className="text-[10px] text-muted-foreground px-2">
 											English
 										</SelectLabel>
-										<SelectItem value="en">
-											English (Indian)
-										</SelectItem>
+										<SelectItem value="en">English (Indian)</SelectItem>
 									</SelectGroup>
 								</>
 							) : (
@@ -869,7 +965,8 @@ export function Captions() {
 
 				{segments.length > 0 && activeSubtitleTracks.length === 0 && (
 					<p className="text-[11px] text-muted-foreground leading-relaxed rounded-md bg-muted/50 px-3 py-2">
-						Transcript is ready. Add subtitles below, or re-transcribe if the video changed.
+						Transcript is ready. Add subtitles below, or re-transcribe if the
+						video changed.
 					</p>
 				)}
 
@@ -889,6 +986,51 @@ export function Captions() {
 
 				{segments.length > 0 && (
 					<>
+						{/* ── Caption style & timing ── */}
+						<div className="border-t pt-4 flex flex-col gap-3">
+							<button
+								type="button"
+								onClick={() => setShowStyleEditor((prev) => !prev)}
+								className="flex items-center justify-between text-xs font-medium"
+							>
+								Caption style
+								<span className="text-[10px] text-muted-foreground">
+									{showStyleEditor ? "−" : "+"}
+								</span>
+							</button>
+
+							<div className="flex flex-col gap-2">
+								<div className="flex items-center justify-between">
+									<Label className="text-[11px]">Max caption length</Label>
+									<span className="text-[10px] text-muted-foreground tabular-nums">
+										{maxCaptionDuration}s · {maxCaptionChars} chars
+									</span>
+								</div>
+								<Slider
+									value={[maxCaptionDuration]}
+									onValueChange={([v]) => setMaxCaptionDuration(v)}
+									min={1.5}
+									max={6}
+									step={0.5}
+								/>
+								<Slider
+									value={[maxCaptionChars]}
+									onValueChange={([v]) => setMaxCaptionChars(v)}
+									min={20}
+									max={60}
+									step={2}
+								/>
+							</div>
+
+							{showStyleEditor && (
+								<SubtitleStyleEditor
+									style={captionStyle}
+									onStyleChange={setCaptionStyle}
+									previewText="Sample caption text"
+								/>
+							)}
+						</div>
+
 						{/* ── Subtitle Tracks ── */}
 						<div className="border-t pt-4 flex flex-col gap-3">
 							<div className="flex items-center justify-between">
@@ -906,55 +1048,55 @@ export function Captions() {
 										const langName =
 											track.language === "original"
 												? "Original"
-												: LANGUAGES.find((l) => l.code === track.language)
-														?.name ?? track.language;
+												: (LANGUAGES.find((l) => l.code === track.language)
+														?.name ?? track.language);
 										return (
 											<div
 												key={track.trackId}
 												className="flex items-center justify-between rounded-md border px-3 py-2"
 											>
-									<div className="flex items-center gap-2">
-										<span className="bg-primary size-1.5 rounded-full shrink-0" />
-										<span className="text-sm font-medium">
-											{langName}
-										</span>
-									</div>
-									<div className="flex items-center gap-1">
-										{track.language !== "original" && (
-											<>
-												<Button
-													variant="ghost"
-													size="sm"
-													className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
-													onClick={() =>
-														handleExportSubtitles(track, "srt")
-													}
-												>
-													SRT
-												</Button>
-												<Button
-													variant="ghost"
-													size="sm"
-													className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
-													onClick={() =>
-														handleExportSubtitles(track, "vtt")
-													}
-												>
-													VTT
-												</Button>
-											</>
-										)}
-										<Button
-											variant="ghost"
-											size="sm"
-											className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
-											onClick={() =>
-												handleRemoveSingleTrack(track.trackId)
-											}
-										>
-											Remove
-										</Button>
-									</div>
+												<div className="flex items-center gap-2">
+													<span className="bg-primary size-1.5 rounded-full shrink-0" />
+													<span className="text-sm font-medium">
+														{langName}
+													</span>
+												</div>
+												<div className="flex items-center gap-1">
+													{track.language !== "original" && (
+														<>
+															<Button
+																variant="ghost"
+																size="sm"
+																className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+																onClick={() =>
+																	handleExportSubtitles(track, "srt")
+																}
+															>
+																SRT
+															</Button>
+															<Button
+																variant="ghost"
+																size="sm"
+																className="h-6 px-2 text-[10px] text-muted-foreground hover:text-foreground"
+																onClick={() =>
+																	handleExportSubtitles(track, "vtt")
+																}
+															>
+																VTT
+															</Button>
+														</>
+													)}
+													<Button
+														variant="ghost"
+														size="sm"
+														className="h-6 px-2 text-xs text-muted-foreground hover:text-destructive"
+														onClick={() =>
+															handleRemoveSingleTrack(track.trackId)
+														}
+													>
+														Remove
+													</Button>
+												</div>
 											</div>
 										);
 									})}
@@ -982,20 +1124,17 @@ export function Captions() {
 						<div className="border-t pt-4 flex flex-col gap-3">
 							<Label className="text-xs">Add language</Label>
 							<p className="text-[11px] text-muted-foreground leading-relaxed">
-								Translate via the local NLLB-200 service (fully offline). Falls back
-								to Sarvam AI for Indian languages or the local LLM if NLLB is
-								unavailable.
+								Translate via the local NLLB-200 service (fully offline). Falls
+								back to Sarvam AI for Indian languages or the local LLM if NLLB
+								is unavailable.
 							</p>
 
 							{/* Quick-add chips: batch-translate into several languages. */}
 							<div className="flex flex-wrap gap-1">
 								{NLLB_LANGUAGES.filter(
 									(l) =>
-										l.code !==
-											useTranscriptStore.getState().language &&
-										!activeSubtitleTracks.some(
-											(t) => t.language === l.code,
-										),
+										l.code !== useTranscriptStore.getState().language &&
+										!activeSubtitleTracks.some((t) => t.language === l.code),
 								).map((lang) => (
 									<button
 										key={lang.code}

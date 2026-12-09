@@ -14,7 +14,6 @@ import {
 	SelectValue,
 } from "@/components/ui/select";
 import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { Tick01Icon, TextIcon } from "@hugeicons/core-free-icons";
@@ -22,7 +21,13 @@ import { Tick01Icon, TextIcon } from "@hugeicons/core-free-icons";
 // ----- Types -----
 
 export type SubtitlePosition = "top" | "center" | "bottom";
-export type SubtitleAnimation = "none" | "fade" | "slide" | "typewriter" | "bounce" | "karaoke";
+export type SubtitleAnimation =
+	| "none"
+	| "fade"
+	| "slide"
+	| "typewriter"
+	| "bounce"
+	| "karaoke";
 
 export interface SubtitleStyle {
 	fontFamily: string;
@@ -44,7 +49,7 @@ export interface SubtitlePreset {
 	thumbnail?: string;
 }
 
-const DEFAULT_PRESETS: SubtitlePreset[] = [
+export const DEFAULT_PRESETS: SubtitlePreset[] = [
 	{
 		id: "capcut",
 		name: "CapCut",
@@ -109,7 +114,41 @@ const DEFAULT_PRESETS: SubtitlePreset[] = [
 			animation: "karaoke",
 		},
 	},
+	{
+		id: "neon",
+		name: "Neon",
+		description: "Glowing cyberpunk accent",
+		style: {
+			fontFamily: "Arial",
+			fontSize: 30,
+			textColor: "#00FFAA",
+			backgroundColor: "transparent",
+			backgroundOpacity: 0,
+			outlineColor: "#003322",
+			outlineWidth: 1,
+			position: "bottom",
+			animation: "fade",
+		},
+	},
+	{
+		id: "cinematic",
+		name: "Cinematic",
+		description: "Elegant letter-spaced serif",
+		style: {
+			fontFamily: "Georgia",
+			fontSize: 22,
+			textColor: "#F5F0E8",
+			backgroundColor: "transparent",
+			backgroundOpacity: 0,
+			outlineColor: "#000000",
+			outlineWidth: 1,
+			position: "bottom",
+			animation: "fade",
+		},
+	},
 ];
+
+export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = DEFAULT_PRESETS[0].style;
 
 const FONT_OPTIONS = [
 	"Inter",
@@ -137,8 +176,8 @@ const ANIMATION_OPTIONS: { value: SubtitleAnimation; label: string }[] = [
 interface SubtitleStyleEditorProps {
 	style: SubtitleStyle;
 	onStyleChange: (style: SubtitleStyle) => void;
-	onGenerate: () => void;
-	onApply: () => void;
+	onGenerate?: () => void;
+	onApply?: () => void;
 	isGenerating?: boolean;
 	isApplying?: boolean;
 	previewText?: string;
@@ -180,8 +219,7 @@ export function SubtitleStyleEditor({
 					className={cn(
 						"w-full p-4 text-center",
 						style.position === "top" && "absolute top-4",
-						style.position === "center" &&
-							"absolute top-1/2 -translate-y-1/2",
+						style.position === "center" && "absolute top-1/2 -translate-y-1/2",
 						style.position === "bottom" && "mb-0",
 					)}
 				>
@@ -192,13 +230,16 @@ export function SubtitleStyleEditor({
 							color: style.textColor,
 							backgroundColor:
 								style.backgroundOpacity > 0
-									? `${style.backgroundColor}${Math.round(style.backgroundOpacity * 255)
+									? `${style.backgroundColor}${Math.round(
+											style.backgroundOpacity * 255,
+										)
 											.toString(16)
 											.padStart(2, "0")}`
 									: "transparent",
-							WebkitTextStroke: style.outlineWidth > 0
-								? `${style.outlineWidth}px ${style.outlineColor}`
-								: undefined,
+							WebkitTextStroke:
+								style.outlineWidth > 0
+									? `${style.outlineWidth}px ${style.outlineColor}`
+									: undefined,
 							padding: "4px 8px",
 							borderRadius: "4px",
 						}}
@@ -220,16 +261,13 @@ export function SubtitleStyleEditor({
 							key={preset.id}
 							className={cn(
 								"cursor-pointer transition-colors hover:bg-accent rounded-lg",
-								activePreset === preset.id &&
-									"ring-2 ring-primary",
+								activePreset === preset.id && "ring-2 ring-primary",
 							)}
 							onClick={() => handlePresetSelect(preset)}
 						>
 							<CardContent className="p-3">
 								<div className="flex items-center justify-between">
-									<span className="text-xs font-medium">
-										{preset.name}
-									</span>
+									<span className="text-xs font-medium">{preset.name}</span>
 									{activePreset === preset.id && (
 										<HugeiconsIcon
 											icon={Tick01Icon}
@@ -278,9 +316,7 @@ export function SubtitleStyleEditor({
 						<Label className="text-xs w-20 shrink-0">Font</Label>
 						<Select
 							value={style.fontFamily}
-							onValueChange={(v) =>
-								handleStyleChange({ fontFamily: v })
-							}
+							onValueChange={(v) => handleStyleChange({ fontFamily: v })}
 						>
 							<SelectTrigger className="flex-1">
 								<SelectValue />
@@ -300,9 +336,7 @@ export function SubtitleStyleEditor({
 						<Label className="text-xs w-20 shrink-0">Size</Label>
 						<Slider
 							value={[style.fontSize]}
-							onValueChange={([v]) =>
-								handleStyleChange({ fontSize: v })
-							}
+							onValueChange={([v]) => handleStyleChange({ fontSize: v })}
 							min={12}
 							max={64}
 							step={1}
@@ -381,9 +415,7 @@ export function SubtitleStyleEditor({
 							/>
 							<Slider
 								value={[style.outlineWidth]}
-								onValueChange={([v]) =>
-									handleStyleChange({ outlineWidth: v })
-								}
+								onValueChange={([v]) => handleStyleChange({ outlineWidth: v })}
 								min={0}
 								max={5}
 								step={0.5}
@@ -400,13 +432,9 @@ export function SubtitleStyleEditor({
 								(pos) => (
 									<Button
 										key={pos}
-										variant={
-											style.position === pos ? "default" : "outline"
-										}
+										variant={style.position === pos ? "default" : "outline"}
 										size="sm"
-										onClick={() =>
-											handleStyleChange({ position: pos })
-										}
+										onClick={() => handleStyleChange({ position: pos })}
 										className="flex-1 capitalize text-xs h-7"
 									>
 										{pos}
@@ -440,42 +468,44 @@ export function SubtitleStyleEditor({
 				</div>
 			)}
 
-			{/* Action buttons */}
-			<div className="flex items-center gap-2 border-t pt-3">
-				<Button
-					variant="outline"
-					onClick={onGenerate}
-					disabled={isGenerating}
-					className="flex-1"
-				>
-					{isGenerating ? (
-						<>
-							<Spinner className="size-3 mr-1" />
-							Generating...
-						</>
-					) : (
-						<>
-							<HugeiconsIcon icon={TextIcon} className="size-3 mr-1" />
-							Generate Subtitles
-						</>
-					)}
-				</Button>
-				<Button
-					variant="default"
-					onClick={onApply}
-					disabled={isApplying}
-					className="flex-1"
-				>
-					{isApplying ? (
-						<>
-							<Spinner className="size-3 mr-1" />
-							Applying...
-						</>
-					) : (
-						"Apply Style"
-					)}
-				</Button>
-			</div>
+			{/* Action buttons — only rendered when handlers are provided */}
+			{(onGenerate || onApply) && (
+				<div className="flex items-center gap-2 border-t pt-3">
+					<Button
+						variant="outline"
+						onClick={onGenerate}
+						disabled={isGenerating}
+						className="flex-1"
+					>
+						{isGenerating ? (
+							<>
+								<Spinner className="size-3 mr-1" />
+								Generating...
+							</>
+						) : (
+							<>
+								<HugeiconsIcon icon={TextIcon} className="size-3 mr-1" />
+								Generate Subtitles
+							</>
+						)}
+					</Button>
+					<Button
+						variant="default"
+						onClick={onApply}
+						disabled={isApplying}
+						className="flex-1"
+					>
+						{isApplying ? (
+							<>
+								<Spinner className="size-3 mr-1" />
+								Applying...
+							</>
+						) : (
+							"Apply Style"
+						)}
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }

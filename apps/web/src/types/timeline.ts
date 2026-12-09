@@ -200,6 +200,9 @@ export interface TextElement extends BaseTimelineElement {
 	textDecoration: "none" | "underline" | "line-through";
 	letterSpacing?: number;
 	lineHeight?: number;
+	/** Stroke drawn behind the fill (subtitle outlines). Width scales with font size. */
+	outlineColor?: string;
+	outlineWidth?: number;
 	hidden?: boolean;
 	transform: Transform;
 	opacity: number;

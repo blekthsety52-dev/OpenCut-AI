@@ -107,9 +107,15 @@ function drawTextDecoration({
 }): void {
 	if (textDecoration === "none" || !textDecoration) return;
 
-	const thickness = Math.max(1, scaledFontSize * TEXT_DECORATION_THICKNESS_RATIO);
+	const thickness = Math.max(
+		1,
+		scaledFontSize * TEXT_DECORATION_THICKNESS_RATIO,
+	);
 	const ascent = getMetricAscent({ metrics, fallbackFontSize: scaledFontSize });
-	const descent = getMetricDescent({ metrics, fallbackFontSize: scaledFontSize });
+	const descent = getMetricDescent({
+		metrics,
+		fallbackFontSize: scaledFontSize,
+	});
 
 	let xStart = -lineWidth / 2;
 	if (textAlign === "left") xStart = 0;
@@ -174,6 +180,8 @@ export class TextNode extends BaseNode<TextNodeParams> {
 		ctx.textAlign = "left";
 
 		const hasPop = wordPopScale > 1.0;
+		const outlineWidth = this.params.outlineWidth ?? 0;
+		const hasOutline = outlineWidth > 0 && !!this.params.outlineColor;
 
 		let wordIndex = 0;
 		for (const token of words) {
@@ -186,7 +194,8 @@ export class TextNode extends BaseNode<TextNodeParams> {
 			// Match this token to the next word timing
 			const timing = wordTimings[wordIndex];
 			const isSpoken = timing && localTime >= timing.start;
-			const isActive = timing && localTime >= timing.start && localTime < timing.end;
+			const isActive =
+				timing && localTime >= timing.start && localTime < timing.end;
 
 			ctx.fillStyle = isSpoken ? highlightColor : defaultColor;
 
@@ -198,10 +207,12 @@ export class TextNode extends BaseNode<TextNodeParams> {
 				ctx.save();
 				ctx.translate(cx, cy);
 				ctx.scale(wordPopScale, wordPopScale);
+				if (hasOutline) ctx.strokeText(token, -tokenWidth / 2, 0);
 				ctx.fillText(token, -tokenWidth / 2, 0);
 				ctx.restore();
 				cursorX += tokenWidth;
 			} else {
+				if (hasOutline) ctx.strokeText(token, cursorX, lineY);
 				ctx.fillText(token, cursorX, lineY);
 				cursorX += ctx.measureText(token).width;
 			}
@@ -266,11 +277,13 @@ export class TextNode extends BaseNode<TextNodeParams> {
 				: "source-over"
 		) as GlobalCompositeOperation;
 
-	renderer.context.save();
+		renderer.context.save();
 		renderer.context.font = fontString;
 		renderer.context.textBaseline = baseline;
 		if ("letterSpacing" in renderer.context) {
-			(renderer.context as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${letterSpacing}px`;
+			(
+				renderer.context as CanvasRenderingContext2D & { letterSpacing: string }
+			).letterSpacing = `${letterSpacing}px`;
 		}
 
 		// Word-wrap lines that overflow the canvas width
@@ -285,9 +298,13 @@ export class TextNode extends BaseNode<TextNodeParams> {
 		renderer.context.restore();
 
 		const lineCount = lines.length;
-		const block = measureTextBlock({ lineMetrics, lineHeightPx, fallbackFontSize: scaledFontSize });
+		const block = measureTextBlock({
+			lineMetrics,
+			lineHeightPx,
+			fallbackFontSize: scaledFontSize,
+		});
 
-	const textColor = resolveColorAtTime({
+		const textColor = resolveColorAtTime({
 			baseColor: this.params.color,
 			animations: this.params.animations,
 			propertyPath: "color",
@@ -334,13 +351,17 @@ export class TextNode extends BaseNode<TextNodeParams> {
 			}),
 		};
 
-	const drawContent = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => {
+		const drawContent = (
+			ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+		) => {
 			ctx.font = fontString;
 			ctx.textAlign = this.params.textAlign;
 			ctx.textBaseline = baseline;
 			ctx.fillStyle = textColor;
 			if ("letterSpacing" in ctx) {
-				(ctx as CanvasRenderingContext2D & { letterSpacing: string }).letterSpacing = `${letterSpacing}px`;
+				(
+					ctx as CanvasRenderingContext2D & { letterSpacing: string }
+				).letterSpacing = `${letterSpacing}px`;
 			}
 
 			if (
@@ -356,14 +377,34 @@ export class TextNode extends BaseNode<TextNodeParams> {
 					fontSizeRatio,
 				});
 				if (backgroundRect) {
-					const p = clamp({ value: resolvedBackground.cornerRadius, min: CORNER_RADIUS_MIN, max: CORNER_RADIUS_MAX }) / 100;
-					const radius = Math.min(backgroundRect.width, backgroundRect.height) / 2 * p;
-				ctx.fillStyle = resolvedBackground.color;
-				ctx.beginPath();
-				ctx.roundRect(backgroundRect.left, backgroundRect.top, backgroundRect.width, backgroundRect.height, radius);
-				ctx.fill();
-				ctx.fillStyle = textColor;
+					const p =
+						clamp({
+							value: resolvedBackground.cornerRadius,
+							min: CORNER_RADIUS_MIN,
+							max: CORNER_RADIUS_MAX,
+						}) / 100;
+					const radius =
+						(Math.min(backgroundRect.width, backgroundRect.height) / 2) * p;
+					ctx.fillStyle = resolvedBackground.color;
+					ctx.beginPath();
+					ctx.roundRect(
+						backgroundRect.left,
+						backgroundRect.top,
+						backgroundRect.width,
+						backgroundRect.height,
+						radius,
+					);
+					ctx.fill();
+					ctx.fillStyle = textColor;
 				}
+			}
+
+			const outlineWidth = this.params.outlineWidth ?? 0;
+			const hasOutline = outlineWidth > 0 && !!this.params.outlineColor;
+			if (hasOutline) {
+				ctx.strokeStyle = this.params.outlineColor as string;
+				ctx.lineWidth = Math.max(0.5, outlineWidth * (scaledFontSize / 25));
+				ctx.lineJoin = "round";
 			}
 
 			const highlightColor = this.params.highlightColor ?? "#FACC15";
@@ -426,6 +467,7 @@ export class TextNode extends BaseNode<TextNodeParams> {
 
 					karaokeWordOffset += lineWordCount;
 				} else {
+					if (hasOutline) ctx.strokeText(lines[i], 0, lineY);
 					ctx.fillText(lines[i], 0, lineY);
 				}
 
@@ -441,7 +483,9 @@ export class TextNode extends BaseNode<TextNodeParams> {
 			}
 		};
 
-		const applyTransform = (ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D) => {
+		const applyTransform = (
+			ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
+		) => {
 			ctx.translate(x, y);
 			ctx.scale(transform.scale, transform.scale);
 			if (transform.rotate) {
@@ -449,7 +493,8 @@ export class TextNode extends BaseNode<TextNodeParams> {
 			}
 		};
 
-		const enabledEffects = this.params.effects?.filter((effect) => effect.enabled) ?? [];
+		const enabledEffects =
+			this.params.effects?.filter((effect) => effect.enabled) ?? [];
 
 		if (enabledEffects.length === 0) {
 			renderer.context.save();
@@ -463,11 +508,16 @@ export class TextNode extends BaseNode<TextNodeParams> {
 
 		// Effects path: render text to a same-size offscreen canvas so the blur
 		// can spread into the surrounding transparent area without hard clipping.
-		const offscreen = createOffscreenCanvas({ width: renderer.width, height: renderer.height });
-		const offscreenCtx = offscreen.getContext("2d") as OffscreenCanvasRenderingContext2D | null;
+		const offscreen = createOffscreenCanvas({
+			width: renderer.width,
+			height: renderer.height,
+		});
+		const offscreenCtx = offscreen.getContext(
+			"2d",
+		) as OffscreenCanvasRenderingContext2D | null;
 
 		if (!offscreenCtx) {
-		renderer.context.save();
+			renderer.context.save();
 			applyTransform(renderer.context);
 			renderer.context.globalCompositeOperation = blendMode;
 			renderer.context.globalAlpha = opacity;
