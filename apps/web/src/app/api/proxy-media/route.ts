@@ -19,7 +19,10 @@ const ALLOWED_HOSTS = new Set([
 export async function GET(request: NextRequest) {
 	const urlParam = new URL(request.url).searchParams.get("url");
 	if (!urlParam) {
-		return NextResponse.json({ error: "Missing url parameter" }, { status: 400 });
+		return NextResponse.json(
+			{ error: "Missing url parameter" },
+			{ status: 400 },
+		);
 	}
 
 	let target: URL;
@@ -30,7 +33,10 @@ export async function GET(request: NextRequest) {
 	}
 
 	if (target.protocol !== "https:" && target.protocol !== "http:") {
-		return NextResponse.json({ error: "Unsupported protocol" }, { status: 400 });
+		return NextResponse.json(
+			{ error: "Unsupported protocol" },
+			{ status: 400 },
+		);
 	}
 	if (!ALLOWED_HOSTS.has(target.hostname)) {
 		return NextResponse.json({ error: "Host not allowed" }, { status: 403 });

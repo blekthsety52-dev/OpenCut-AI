@@ -204,8 +204,12 @@ export async function GET(request: NextRequest) {
 			);
 		}
 
-		const { q: query, provider, page, per_page: perPage } =
-			validationResult.data;
+		const {
+			q: query,
+			provider,
+			page,
+			per_page: perPage,
+		} = validationResult.data;
 
 		const pexelsKey =
 			request.headers.get("x-pexels-api-key") || webEnv.PEXELS_API_KEY;

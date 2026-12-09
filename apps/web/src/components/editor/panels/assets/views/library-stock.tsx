@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, useState } from "react";
 import { toast } from "sonner";
 import { PanelView } from "@/components/editor/panels/assets/views/base-view";
@@ -64,12 +65,12 @@ function StockCard({ result }: { result: StockVideoResult }) {
 		<div className="group relative">
 			<div className="bg-accent relative aspect-video w-full overflow-hidden rounded-sm">
 				{result.posterUrl ? (
-					// eslint-disable-next-line @next/next/no-img-element
-					<img
+					<Image
 						src={result.posterUrl}
 						alt={result.name}
-						className="size-full object-cover"
-						loading="lazy"
+						fill
+						className="object-cover"
+						unoptimized
 					/>
 				) : (
 					<div className="text-muted-foreground flex size-full items-center justify-center">
@@ -119,7 +120,13 @@ export function LibraryStockView() {
 	const [error, setError] = useState<string | null>(null);
 
 	const runSearch = useCallback(
-		async ({ searchQuery, searchProvider }: { searchQuery: string; searchProvider: StockProvider }) => {
+		async ({
+			searchQuery,
+			searchProvider,
+		}: {
+			searchQuery: string;
+			searchProvider: StockProvider;
+		}) => {
 			setIsSearching(true);
 			setError(null);
 			try {
@@ -259,7 +266,9 @@ export function LibraryStockView() {
 									className="text-muted-foreground mt-0.5 size-4 shrink-0"
 								/>
 								<div className="text-xs">
-									<p className="font-medium">API keys needed for stock search</p>
+									<p className="font-medium">
+										API keys needed for stock search
+									</p>
 									<p className="text-muted-foreground mt-0.5">
 										Add free Pexels/Pixabay keys in Settings → API Keys, or set{" "}
 										<code className="font-mono">PEXELS_API_KEY</code> /{" "}
@@ -277,9 +286,7 @@ export function LibraryStockView() {
 							</div>
 						)}
 
-						{error && (
-							<p className="text-destructive px-1 text-xs">{error}</p>
-						)}
+						{error && <p className="text-destructive px-1 text-xs">{error}</p>}
 
 						{isSearching && (
 							<div className="text-muted-foreground flex items-center justify-center py-8 text-xs">
@@ -314,8 +321,8 @@ export function LibraryStockView() {
 									className="text-muted-foreground/50 size-8"
 								/>
 								<p className="text-muted-foreground px-4 text-xs">
-									Describe the shot you need — e.g. “aerial city sunset” —
-									and we'll search Pexels & Pixabay for matching footage.
+									Describe the shot you need — e.g. “aerial city sunset” — and
+									we'll search Pexels & Pixabay for matching footage.
 								</p>
 								<Button
 									variant="outline"

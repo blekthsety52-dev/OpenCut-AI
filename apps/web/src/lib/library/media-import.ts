@@ -33,9 +33,7 @@ async function fetchRemoteBlob(url: string): Promise<Blob> {
 
 function fileNameFromUrl({ url, fallback }: { url: string; fallback: string }) {
 	try {
-		const name = new URL(url, window.location.origin).pathname
-			.split("/")
-			.pop();
+		const name = new URL(url, window.location.origin).pathname.split("/").pop();
 		return name || fallback;
 	} catch {
 		return fallback;
@@ -91,8 +89,7 @@ export async function importRemoteVideoToTimeline({
 			mediaId,
 			mediaType: asset.type,
 			name: asset.name,
-			duration:
-				asset.duration ?? TIMELINE_CONSTANTS.DEFAULT_ELEMENT_DURATION,
+			duration: asset.duration ?? TIMELINE_CONSTANTS.DEFAULT_ELEMENT_DURATION,
 			startTime: editor.playback.getCurrentTime(),
 		});
 		editor.timeline.insertElement({
