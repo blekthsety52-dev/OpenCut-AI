@@ -17,6 +17,24 @@ const nextConfig: NextConfig = {
 	reactStrictMode: true,
 	productionBrowserSourceMaps: true,
 	output: "standalone",
+	async rewrites() {
+		// Same-origin proxy to the AI backend and Ollama so the browser never
+		// needs to reach docker-internal hostnames or localhost service ports.
+		// Override targets with AI_BACKEND_PROXY_TARGET / OLLAMA_PROXY_TARGET.
+		const aiBackend =
+			process.env.AI_BACKEND_PROXY_TARGET || "http://localhost:8420";
+		const ollama = process.env.OLLAMA_PROXY_TARGET || "http://localhost:11434";
+		return [
+			{
+				source: "/api/ai/:path*",
+				destination: `${aiBackend}/:path*`,
+			},
+			{
+				source: "/api/ollama/:path*",
+				destination: `${ollama}/:path*`,
+			},
+		];
+	},
 	images: {
 		remotePatterns: [
 			{

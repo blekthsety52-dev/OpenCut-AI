@@ -24,17 +24,15 @@ export function useTranscriptionStream() {
 	const [isConnected, setIsConnected] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
-	const {
-		setTranscribing,
-		setProgress,
-		addSegment,
-		setSegments,
-		setLanguage,
-	} = useTranscriptStore();
+	const { setTranscribing, setProgress, addSegment, setSegments, setLanguage } =
+		useTranscriptStore();
 
 	const baseUrl =
 		process.env.NEXT_PUBLIC_AI_BACKEND_URL || "http://localhost:8420";
-	const wsUrl = baseUrl.replace(/^http/, "ws");
+	// Relative base (same-origin proxy) needs an absolute ws(s):// URL
+	const wsUrl = baseUrl.startsWith("/")
+		? `${typeof window !== "undefined" && window.location.protocol === "https:" ? "wss" : "ws"}://${typeof window !== "undefined" ? window.location.host : "localhost"}${baseUrl}`
+		: baseUrl.replace(/^http/, "ws");
 
 	const connect = useCallback(() => {
 		if (wsRef.current?.readyState === WebSocket.OPEN) {
@@ -52,9 +50,7 @@ export function useTranscriptionStream() {
 
 		ws.onmessage = (event) => {
 			try {
-				const message = JSON.parse(
-					event.data as string,
-				) as StreamMessage;
+				const message = JSON.parse(event.data as string) as StreamMessage;
 
 				switch (message.type) {
 					case "progress":
@@ -92,23 +88,14 @@ export function useTranscriptionStream() {
 
 			if (reconnectAttemptsRef.current < MAX_RECONNECT_ATTEMPTS) {
 				reconnectAttemptsRef.current += 1;
-				reconnectTimeoutRef.current = setTimeout(
-					connect,
-					RECONNECT_DELAY,
-				);
+				reconnectTimeoutRef.current = setTimeout(connect, RECONNECT_DELAY);
 			}
 		};
 
 		ws.onerror = () => {
 			setError("WebSocket connection error");
 		};
-	}, [
-		wsUrl,
-		setTranscribing,
-		setProgress,
-		addSegment,
-		setLanguage,
-	]);
+	}, [wsUrl, setTranscribing, setProgress, addSegment, setLanguage]);
 
 	const disconnect = useCallback(() => {
 		if (reconnectTimeoutRef.current) {
