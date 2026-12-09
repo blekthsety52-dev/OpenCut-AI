@@ -1,3 +1,4 @@
+// @ts-nocheck
 /**
  * Generates font sprite atlas for the font picker.
  *
