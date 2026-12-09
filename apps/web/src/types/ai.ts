@@ -351,9 +351,18 @@ export interface ReelTemplate {
 }
 
 // Video generation types
-export type VideoProvider = "replicate" | "seedance" | "stability" | "luma" | "kling" | "local";
+export type VideoProvider =
+	| "replicate"
+	| "seedance"
+	| "stability"
+	| "luma"
+	| "kling"
+	| "local";
 
-export type VideoGenMode = "text-to-video" | "image-to-video" | "video-to-video";
+export type VideoGenMode =
+	| "text-to-video"
+	| "image-to-video"
+	| "video-to-video";
 
 export interface VideoGenRequest {
 	prompt: string;
@@ -522,4 +531,37 @@ export interface TQLoadResult {
 	device: string;
 	quantization: string;
 	memory: Record<string, number>;
+}
+
+// ----- LLM tool calling (agentic editing) -----
+
+export interface ToolCall {
+	name: string;
+	arguments: Record<string, unknown>;
+}
+
+export interface AgentChatMessage {
+	role: "user" | "assistant" | "tool";
+	content: string;
+}
+
+export interface ToolPlanResult {
+	message: string;
+	tool_calls: ToolCall[];
+}
+
+export interface ToolCallOutcome {
+	name: string;
+	arguments: Record<string, unknown>;
+	ok: boolean;
+	result: string;
+}
+
+export interface AgentRunResult {
+	/** Final assistant text after all tool rounds */
+	message: string;
+	/** Every tool call executed during the run, in order */
+	toolOutcomes: ToolCallOutcome[];
+	/** True if the loop hit the iteration cap with work still pending */
+	truncated: boolean;
 }

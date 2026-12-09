@@ -357,6 +357,62 @@ class LLMBackend:
 
         return await self._ollama_chat(messages, model, temperature)
 
+    async def chat_tools(
+        self,
+        messages: list[dict[str, Any]],
+        tools: list[dict[str, Any]] | None = None,
+        model: str | None = None,
+        temperature: float | None = None,
+    ) -> dict[str, Any]:
+        """Chat completion that may return tool calls.
+
+        Returns {"content": str, "tool_calls": [{"name": str, "arguments": dict}]}.
+        TurboQuant has no native tool-calling support, so its path returns
+        content only — the caller falls back to parsing the text.
+        """
+        if await self._should_use_turboquant():
+            try:
+                logger.debug("Routing chat_tools to TurboQuant")
+                content = await self._tq_chat(messages, model, temperature)
+                return {"content": content, "tool_calls": []}
+            except Exception:
+                logger.warning("TurboQuant chat_tools failed, falling back to Ollama")
+                self._tq_available = False
+
+        payload: dict[str, Any] = {
+            "model": model or self.default_model,
+            "messages": messages,
+            "stream": False,
+        }
+        if tools:
+            payload["tools"] = tools
+        if temperature is not None:
+            payload["options"] = {"temperature": temperature}
+
+        async with self._ollama_client() as client:
+            resp = await client.post("/api/chat", json=payload)
+            resp.raise_for_status()
+            message = resp.json().get("message", {})
+
+        content = message.get("content") or ""
+        tool_calls: list[dict[str, Any]] = []
+        for call in message.get("tool_calls") or []:
+            fn = call.get("function", call) if isinstance(call, dict) else {}
+            name = fn.get("name")
+            if not name:
+                continue
+            args = fn.get("arguments", {})
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except json.JSONDecodeError:
+                    args = {}
+            if not isinstance(args, dict):
+                args = {}
+            tool_calls.append({"name": name, "arguments": args})
+
+        return {"content": content, "tool_calls": tool_calls}
+
     async def check_available(self) -> bool:
         """Check if any LLM backend is available."""
         if await self._is_turboquant_ready():

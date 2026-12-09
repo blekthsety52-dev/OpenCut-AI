@@ -35,6 +35,15 @@ export interface AIMessage {
 	content: string;
 	timestamp: Date;
 	actions?: AIActionPreview[];
+	toolCalls?: AIToolCallPreview[];
+}
+
+export interface AIToolCallPreview {
+	id: string;
+	name: string;
+	label: string;
+	status: "applied" | "failed";
+	detail?: string;
 }
 
 export interface AIActionPreview {
@@ -402,6 +411,33 @@ function MessageBubble({
 					<HugeiconsIcon icon={Bookmark01Icon} className="size-3" />
 					Save as idea
 				</Button>
+			)}
+
+			{message.toolCalls && message.toolCalls.length > 0 && (
+				<div className="flex flex-col gap-1 w-full max-w-[90%]">
+					{message.toolCalls.map((call) => (
+						<div
+							key={call.id}
+							className="flex items-center gap-2 rounded-md border bg-muted/40 px-2 py-1"
+						>
+							<HugeiconsIcon
+								icon={call.status === "applied" ? Tick01Icon : Cancel01Icon}
+								className={cn(
+									"size-3 shrink-0",
+									call.status === "applied" ? "text-green-500" : "text-red-500",
+								)}
+							/>
+							<span className="text-[11px] font-medium truncate">
+								{call.label}
+							</span>
+							{call.detail && (
+								<span className="text-[10px] text-muted-foreground truncate ml-auto">
+									{call.detail}
+								</span>
+							)}
+						</div>
+					))}
+				</div>
 			)}
 
 			{message.actions && message.actions.length > 0 && (

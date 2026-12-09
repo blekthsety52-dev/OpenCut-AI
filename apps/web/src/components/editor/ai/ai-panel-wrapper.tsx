@@ -11,7 +11,9 @@ import { AISetupGuide } from "./ai-setup-guide";
 import { cn } from "@/utils/ui";
 import { toast } from "sonner";
 import { executeAction, previewAction } from "@/lib/ai-action-executor";
-import type { EditorAction } from "@/types/ai";
+import { describeToolCall, type ToolCall } from "@/lib/ai/editor-tools";
+import { isToolPlanUnavailable, runEditingAgent } from "@/lib/ai/tool-agent";
+import type { AgentChatMessage, EditorAction } from "@/types/ai";
 import { Button } from "@/components/ui/button";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SparklesIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -62,6 +64,48 @@ export function AIPanelWrapper() {
 			setMessages((prev) => [...prev, userMessage]);
 
 			try {
+				// Agent path: LLM function calling → programmatic editing engine.
+				// Falls back to the legacy action-plan endpoint on old backends.
+				const history: AgentChatMessage[] = messages
+					.filter((m) => m.role === "user" || m.role === "assistant")
+					.map((m) => ({ role: m.role, content: m.content }));
+
+				let agentResult: Awaited<ReturnType<typeof runEditingAgent>> | null =
+					null;
+				try {
+					agentResult = await runEditingAgent({
+						userMessage: message,
+						history,
+					});
+				} catch (agentError) {
+					if (!isToolPlanUnavailable(agentError)) throw agentError;
+				}
+
+				if (agentResult) {
+					const assistantMessage: AIMessage = {
+						id: generateUUID(),
+						role: "assistant",
+						content:
+							agentResult.message +
+							(agentResult.truncated
+								? "\n\n(Stopped at the iteration limit — ask me to continue.)"
+								: ""),
+						timestamp: new Date(),
+						toolCalls: agentResult.toolOutcomes.map((outcome) => ({
+							id: generateUUID(),
+							name: outcome.name,
+							label: describeToolCall({
+								name: outcome.name,
+								arguments: outcome.arguments as ToolCall["arguments"],
+							}),
+							status: outcome.ok ? ("applied" as const) : ("failed" as const),
+							detail: outcome.ok ? undefined : outcome.result,
+						})),
+					};
+					setMessages((prev) => [...prev, assistantMessage]);
+					return;
+				}
+
 				const result = await executeCommand(message, null);
 
 				// Skills mode: run every returned action immediately instead of
@@ -121,7 +165,7 @@ export function AIPanelWrapper() {
 				setMessages((prev) => [...prev, errorMessage]);
 			}
 		},
-		[executeCommand, isConnected],
+		[executeCommand, isConnected, messages],
 	);
 
 	const runAction = useCallback((action: EditorAction | undefined): boolean => {
