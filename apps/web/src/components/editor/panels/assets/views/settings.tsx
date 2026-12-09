@@ -972,7 +972,17 @@ const API_KEY_FIELDS = [
 		description: "Free stock photos for B-roll suggestions",
 		envVar: "PEXELS_API_KEY",
 		envValue: process.env.PEXELS_API_KEY || "",
-		info: "Enables stock photo search in B-roll suggestions. Pexels offers free high-quality photos with 200 requests/hour. Get your key at pexels.com/api — instant signup, no payment required.",
+		info: "Enables stock photo search in B-roll suggestions and stock video search in the Library panel. Pexels offers free high-quality photos/videos with 200 requests/hour. Get your key at pexels.com/api — instant signup, no payment required.",
+		required: false,
+	},
+	{
+		key: "pixabay",
+		label: "Pixabay API Key",
+		placeholder: "Your Pixabay API key",
+		description: "Free stock videos for the Library panel",
+		envVar: "PIXABAY_API_KEY",
+		envValue: process.env.PIXABAY_API_KEY || "",
+		info: "Enables stock video search in the Library panel alongside Pexels. Pixabay offers free stock photos, videos, and music. Get your key at pixabay.com/api/docs — instant signup, no payment required.",
 		required: false,
 	},
 	{

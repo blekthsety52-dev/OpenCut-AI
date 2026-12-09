@@ -28,6 +28,8 @@ const webEnvSchema = z.object({
 	MARBLE_WORKSPACE_KEY: z.string().default(""),
 	FREESOUND_CLIENT_ID: z.string().default(""),
 	FREESOUND_API_KEY: z.string().default(""),
+	PEXELS_API_KEY: z.string().default(""),
+	PIXABAY_API_KEY: z.string().default(""),
 	CLOUDFLARE_ACCOUNT_ID: z.string().default(""),
 	R2_ACCESS_KEY_ID: z.string().default(""),
 	R2_SECRET_ACCESS_KEY: z.string().default(""),

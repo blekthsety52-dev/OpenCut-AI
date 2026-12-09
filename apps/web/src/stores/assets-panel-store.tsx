@@ -13,11 +13,13 @@ import {
 	CrownIcon,
 	VideoReplayIcon,
 	Search01Icon,
+	LibraryIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, type IconSvgElement } from "@hugeicons/react";
 
 export const TAB_KEYS = [
 	"media",
+	"library",
 	"ai",
 	"videogen",
 	"text",
@@ -42,6 +44,10 @@ export const tabs = {
 	media: {
 		icon: createHugeiconsIcon({ icon: Folder03Icon }),
 		label: "Media",
+	},
+	library: {
+		icon: createHugeiconsIcon({ icon: LibraryIcon }),
+		label: "Library",
 	},
 	ai: {
 		icon: createHugeiconsIcon({ icon: SparklesIcon }),
