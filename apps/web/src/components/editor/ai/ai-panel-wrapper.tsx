@@ -9,6 +9,9 @@ import { SmartSuggestions, type AISuggestion } from "./smart-suggestions";
 import { MemoryStatusBar, type MemoryStatusInfo } from "./memory-status-bar";
 import { AISetupGuide } from "./ai-setup-guide";
 import { cn } from "@/utils/ui";
+import { toast } from "sonner";
+import { executeAction, previewAction } from "@/lib/ai-action-executor";
+import type { EditorAction } from "@/types/ai";
 import { Button } from "@/components/ui/button";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { SparklesIcon, Cancel01Icon } from "@hugeicons/core-free-icons";
@@ -37,7 +40,7 @@ export function AIPanelWrapper() {
 	}, [isCommandPanelOpen, toggleCommandPanel]);
 
 	const handleSendMessage = useCallback(
-		async (message: string) => {
+		async (message: string, options?: { autoApply?: boolean }) => {
 			if (!isConnected) {
 				const errorMessage: AIMessage = {
 					id: generateUUID(),
@@ -61,17 +64,40 @@ export function AIPanelWrapper() {
 			try {
 				const result = await executeCommand(message, null);
 
+				// Skills mode: run every returned action immediately instead of
+				// waiting for per-action confirmation.
+				let autoNote = "";
+				const autoAppliedIndexes = new Set<number>();
+				if (options?.autoApply && result.actions.length > 0) {
+					result.actions.forEach((action, index) => {
+						try {
+							executeAction(action);
+							autoAppliedIndexes.add(index);
+						} catch (err) {
+							console.error(
+								`[ai-panel] auto-apply failed for ${action.type}:`,
+								err,
+							);
+						}
+					});
+					autoNote = `\n\nApplied ${autoAppliedIndexes.size}/${result.actions.length} edit${result.actions.length !== 1 ? "s" : ""} automatically.`;
+				}
+
 				const assistantMessage: AIMessage = {
 					id: generateUUID(),
 					role: "assistant",
-					content: result.explanation,
+					content: result.explanation + autoNote,
 					timestamp: new Date(),
-					actions: result.actions.map((action) => ({
+					actions: result.actions.map((action, index) => ({
 						id: generateUUID(),
 						type: action.type,
-						label: action.type.replace(/_/g, " ").toLowerCase(),
+						label: previewAction(action),
 						description: action.description,
-						status: "pending" as const,
+						action,
+						status:
+							options?.autoApply && autoAppliedIndexes.has(index)
+								? ("applied" as const)
+								: ("pending" as const),
 					})),
 				};
 				setMessages((prev) => [...prev, assistantMessage]);
@@ -98,15 +124,60 @@ export function AIPanelWrapper() {
 		[executeCommand, isConnected],
 	);
 
+	const runAction = useCallback((action: EditorAction | undefined): boolean => {
+		if (!action) return false;
+		try {
+			executeAction(action);
+			return true;
+		} catch (error) {
+			toast.error("Action failed", {
+				description: error instanceof Error ? error.message : "Unknown error",
+			});
+			return false;
+		}
+	}, []);
+
 	const handleApplyAction = useCallback(
 		(messageId: string, actionId: string) => {
+			const message = messages.find((m) => m.id === messageId);
+			const preview = message?.actions?.find((a) => a.id === actionId);
+			if (!preview || preview.status !== "pending") return;
+			if (!runAction(preview.action)) return;
+
 			setMessages((prev) =>
 				prev.map((msg) =>
 					msg.id === messageId
 						? {
 								...msg,
 								actions: msg.actions?.map((a) =>
-									a.id === actionId
+									a.id === actionId ? { ...a, status: "applied" as const } : a,
+								),
+							}
+						: msg,
+				),
+			);
+		},
+		[messages, runAction],
+	);
+
+	const handleApplyAll = useCallback(
+		(messageId: string) => {
+			const message = messages.find((m) => m.id === messageId);
+			const pending = message?.actions?.filter((a) => a.status === "pending");
+			if (!pending?.length) return;
+
+			const succeeded = new Set<string>();
+			for (const preview of pending) {
+				if (runAction(preview.action)) succeeded.add(preview.id);
+			}
+
+			setMessages((prev) =>
+				prev.map((msg) =>
+					msg.id === messageId
+						? {
+								...msg,
+								actions: msg.actions?.map((a) =>
+									succeeded.has(a.id)
 										? { ...a, status: "applied" as const }
 										: a,
 								),
@@ -115,7 +186,7 @@ export function AIPanelWrapper() {
 				),
 			);
 		},
-		[],
+		[messages, runAction],
 	);
 
 	const handleCancelAction = useCallback(
@@ -209,7 +280,7 @@ export function AIPanelWrapper() {
 									? "The AI backend is not running. Start it to enable transcription, AI commands, and more."
 									: errorType === "timeout"
 										? "The AI backend is not responding. It may be starting up."
-										: connectionError ?? "Cannot connect to AI backend."}
+										: (connectionError ?? "Cannot connect to AI backend.")}
 							</p>
 						</div>
 						<div className="flex items-center gap-1.5 shrink-0">
@@ -227,10 +298,7 @@ export function AIPanelWrapper() {
 								className="size-6"
 								onClick={() => setIsSetupBannerDismissed(true)}
 							>
-								<HugeiconsIcon
-									icon={Cancel01Icon}
-									className="size-3"
-								/>
+								<HugeiconsIcon icon={Cancel01Icon} className="size-3" />
 							</Button>
 						</div>
 					</div>
@@ -242,7 +310,9 @@ export function AIPanelWrapper() {
 				className={cn(
 					"fixed top-[3.4rem] right-0 bottom-0 z-30 w-80 overflow-hidden",
 					"transition-transform duration-200 ease-out shadow-lg",
-					isCommandPanelOpen ? "translate-x-0" : "translate-x-full pointer-events-none"
+					isCommandPanelOpen
+						? "translate-x-0"
+						: "translate-x-full pointer-events-none",
 				)}
 			>
 				<AICommandPanel
@@ -251,6 +321,7 @@ export function AIPanelWrapper() {
 					messages={messages}
 					onSendMessage={handleSendMessage}
 					onApplyAction={handleApplyAction}
+					onApplyAll={handleApplyAll}
 					onCancelAction={handleCancelAction}
 					isProcessing={isExecuting}
 				/>

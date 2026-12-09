@@ -18,6 +18,14 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useAIStore } from "@/stores/ai-store";
+import type { EditorAction } from "@/types/ai";
+import { COPILOT_PRESETS } from "@/lib/copilot/copilot-types";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 // ----- Types -----
 
@@ -35,6 +43,8 @@ export interface AIActionPreview {
 	label: string;
 	description: string;
 	status: "pending" | "applied" | "cancelled";
+	/** Raw editor action executed when the user applies this preview */
+	action?: EditorAction;
 }
 
 interface SuggestedCommand {
@@ -76,8 +86,9 @@ interface AICommandPanelProps {
 	isOpen: boolean;
 	onClose: () => void;
 	messages: AIMessage[];
-	onSendMessage: (message: string) => void;
+	onSendMessage: (message: string, options?: { autoApply?: boolean }) => void;
 	onApplyAction: (messageId: string, actionId: string) => void;
+	onApplyAll?: (messageId: string) => void;
 	onCancelAction: (messageId: string, actionId: string) => void;
 	isProcessing?: boolean;
 	suggestions?: SuggestedCommand[];
@@ -92,6 +103,7 @@ export function AICommandPanel({
 	messages,
 	onSendMessage,
 	onApplyAction,
+	onApplyAll,
 	onCancelAction,
 	isProcessing = false,
 	suggestions = DEFAULT_SUGGESTIONS,
@@ -126,26 +138,38 @@ export function AICommandPanel({
 
 	// Auto-scroll to bottom on new messages
 	useEffect(() => {
-		if (scrollRef.current) {
+		if (messages.length > 0 && scrollRef.current) {
 			scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
 		}
 	}, [messages]);
 
-	const handleSend = useCallback(() => {
-		const trimmed = inputValue.trim();
-		if (!trimmed || isProcessing) return;
+	const handleSend = useCallback(
+		(autoApply = false) => {
+			const trimmed = inputValue.trim();
+			if (!trimmed || isProcessing) return;
 
-		setCommandHistory((prev) => [trimmed, ...prev].slice(0, 50));
-		setHistoryIndex(-1);
-		onSendMessage(trimmed);
-		setInputValue("");
-	}, [inputValue, isProcessing, onSendMessage]);
+			setCommandHistory((prev) => [trimmed, ...prev].slice(0, 50));
+			setHistoryIndex(-1);
+			onSendMessage(trimmed, { autoApply });
+			setInputValue("");
+		},
+		[inputValue, isProcessing, onSendMessage],
+	);
+
+	const handleSkillSelect = useCallback(
+		(skill: { label: string; prompt: string }) => {
+			if (isProcessing) return;
+			setCommandHistory((prev) => [skill.prompt, ...prev].slice(0, 50));
+			onSendMessage(skill.prompt, { autoApply: true });
+		},
+		[isProcessing, onSendMessage],
+	);
 
 	const handleKeyDown = useCallback(
 		(e: React.KeyboardEvent<HTMLInputElement>) => {
 			if (e.key === "Enter" && !e.shiftKey) {
 				e.preventDefault();
-				handleSend();
+				handleSend(false);
 			} else if (e.key === "ArrowUp" && !inputValue) {
 				e.preventDefault();
 				if (commandHistory.length > 0) {
@@ -160,9 +184,7 @@ export function AICommandPanel({
 				e.preventDefault();
 				const newIndex = historyIndex - 1;
 				setHistoryIndex(newIndex);
-				setInputValue(
-					newIndex >= 0 ? (commandHistory[newIndex] ?? "") : "",
-				);
+				setInputValue(newIndex >= 0 ? (commandHistory[newIndex] ?? "") : "");
 			} else if (e.key === "Escape") {
 				e.preventDefault();
 				onClose();
@@ -183,10 +205,7 @@ export function AICommandPanel({
 			{/* Header */}
 			<div className="flex items-center justify-between border-b px-4 py-3">
 				<div className="flex items-center gap-2">
-					<HugeiconsIcon
-						icon={SparklesIcon}
-						className="size-4 text-primary"
-					/>
+					<HugeiconsIcon icon={SparklesIcon} className="size-4 text-primary" />
 					<span className="text-sm font-medium">AI Studio</span>
 					<Badge variant="secondary" className="text-[10px] px-1.5 py-0">
 						Beta
@@ -194,8 +213,7 @@ export function AICommandPanel({
 				</div>
 				<div className="flex items-center gap-1">
 					<kbd className="text-[10px] text-muted-foreground bg-accent rounded px-1 py-0.5">
-						{typeof navigator !== "undefined" &&
-						/Mac/.test(navigator.userAgent)
+						{typeof navigator !== "undefined" && /Mac/.test(navigator.userAgent)
 							? "\u2318K"
 							: "Ctrl+K"}
 					</kbd>
@@ -211,10 +229,7 @@ export function AICommandPanel({
 			</div>
 
 			{/* Messages */}
-			<ScrollArea
-				ref={scrollRef}
-				className="flex-1 min-h-0 px-4 py-3"
-			>
+			<ScrollArea ref={scrollRef} className="flex-1 min-h-0 px-4 py-3">
 				{isEmpty ? (
 					<EmptySuggestions
 						suggestions={suggestions}
@@ -230,6 +245,7 @@ export function AICommandPanel({
 								key={msg.id}
 								message={msg}
 								onApplyAction={onApplyAction}
+								onApplyAll={onApplyAll ? () => onApplyAll(msg.id) : undefined}
 								onCancelAction={onCancelAction}
 							/>
 						))}
@@ -245,30 +261,59 @@ export function AICommandPanel({
 
 			{/* Input — always at bottom */}
 			<div className="border-t px-3 py-2.5 bg-background shrink-0">
-				<div className="relative flex items-center">
-					<Input
-						ref={inputRef}
-						value={inputValue}
-						onChange={(e) => setInputValue(e.target.value)}
-						onKeyDown={handleKeyDown}
-						placeholder="Ask anything..."
-						disabled={isProcessing}
-						className="pr-10 text-sm"
-					/>
-					<Button
-						variant={inputValue.trim() ? "default" : "ghost"}
-						size="icon"
-						onClick={handleSend}
-						disabled={!inputValue.trim() || isProcessing}
-						className="absolute right-1 top-1/2 -translate-y-1/2 size-7"
-						aria-label="Send message"
-					>
-						{isProcessing ? (
-							<Spinner className="size-3.5" />
-						) : (
-							<HugeiconsIcon icon={SentIcon} className="size-3.5" />
-						)}
-					</Button>
+				<div className="flex items-center gap-1.5">
+					<DropdownMenu>
+						<DropdownMenuTrigger asChild>
+							<Button
+								variant="outline"
+								size="sm"
+								className="h-8 shrink-0 px-2 text-xs"
+								disabled={isProcessing}
+							>
+								<HugeiconsIcon icon={SparklesIcon} className="size-3.5 mr-1" />
+								Skills
+							</Button>
+						</DropdownMenuTrigger>
+						<DropdownMenuContent align="start" className="w-64">
+							{COPILOT_PRESETS.map((skill) => (
+								<DropdownMenuItem
+									key={skill.label}
+									onSelect={() => handleSkillSelect(skill)}
+									className="flex-col items-start gap-0.5"
+								>
+									<span className="text-xs font-medium">{skill.label}</span>
+									<span className="text-[10px] text-muted-foreground line-clamp-2">
+										{skill.prompt}
+									</span>
+								</DropdownMenuItem>
+							))}
+						</DropdownMenuContent>
+					</DropdownMenu>
+					<div className="relative flex-1 flex items-center">
+						<Input
+							ref={inputRef}
+							value={inputValue}
+							onChange={(e) => setInputValue(e.target.value)}
+							onKeyDown={handleKeyDown}
+							placeholder="Tell me your idea..."
+							disabled={isProcessing}
+							className="pr-10 text-sm"
+						/>
+						<Button
+							variant={inputValue.trim() ? "default" : "ghost"}
+							size="icon"
+							onClick={() => handleSend(false)}
+							disabled={!inputValue.trim() || isProcessing}
+							className="absolute right-1 top-1/2 -translate-y-1/2 size-7"
+							aria-label="Send message"
+						>
+							{isProcessing ? (
+								<Spinner className="size-3.5" />
+							) : (
+								<HugeiconsIcon icon={SentIcon} className="size-3.5" />
+							)}
+						</Button>
+					</div>
 				</div>
 				<p className="text-[9px] text-muted-foreground mt-1.5 text-center">
 					Press Enter to send &middot; Save responses as ideas
@@ -294,9 +339,10 @@ function EmptySuggestions({
 					icon={SparklesIcon}
 					className="size-8 text-muted-foreground/50 mx-auto mb-2"
 				/>
-				<p className="text-sm font-medium">AI Studio</p>
+				<p className="text-sm font-medium">Tell me your idea</p>
 				<p className="text-xs text-muted-foreground mt-1">
-					Brainstorm ideas, plan your video, or run AI commands.
+					Describe an edit or tap a Skill — AI plans the changes and applies
+					them to your timeline.
 				</p>
 			</div>
 			<div className="flex flex-col gap-1.5 mt-2">
@@ -318,10 +364,12 @@ function EmptySuggestions({
 function MessageBubble({
 	message,
 	onApplyAction,
+	onApplyAll,
 	onCancelAction,
 }: {
 	message: AIMessage;
 	onApplyAction: (messageId: string, actionId: string) => void;
+	onApplyAll?: () => void;
 	onCancelAction: (messageId: string, actionId: string) => void;
 }) {
 	const isUser = message.role === "user";
@@ -358,6 +406,17 @@ function MessageBubble({
 
 			{message.actions && message.actions.length > 0 && (
 				<div className="flex flex-col gap-1.5 w-full max-w-[90%]">
+					{onApplyAll &&
+						message.actions.some((a) => a.status === "pending") && (
+							<Button
+								variant="secondary"
+								size="sm"
+								className="h-6 text-[10px] self-start"
+								onClick={onApplyAll}
+							>
+								Apply all
+							</Button>
+						)}
 					{message.actions.map((action) => (
 						<ActionPreviewCard
 							key={action.id}
