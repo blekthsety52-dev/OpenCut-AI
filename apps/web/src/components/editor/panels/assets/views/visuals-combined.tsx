@@ -16,7 +16,7 @@ export function VisualsCombinedView() {
 					content: <TransitionsView />,
 				},
 				{ key: "effects", label: "Effects", content: <EffectsView /> },
-				{ key: "filters", label: "Filters", content: <FiltersView /> },
+				{ key: "filters", label: "Color", content: <FiltersView /> },
 				{ key: "adjustment", label: "Adjust", content: <AdjustmentView /> },
 			]}
 		/>
