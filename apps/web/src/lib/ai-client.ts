@@ -590,14 +590,38 @@ class AIClient {
 		temperature?: number;
 		timelineState?: unknown;
 	}): Promise<ToolPlanResult> {
+		const body: Record<string, unknown> = {
+			messages,
+			model,
+			temperature,
+			timelineState: timelineState ?? null,
+		};
+
+		// Cloud function-calling providers — keys live in the user's
+		// localStorage (Settings → API Keys) and are forwarded per-request.
+		const preference = getStoredApiKey("llm_provider");
+		const geminiKey = getStoredApiKey("gemini");
+		const openaiKey = getStoredApiKey("openai");
+		let provider: "gemini" | "openai" | null = null;
+		if (preference === "gemini" && geminiKey) provider = "gemini";
+		else if (preference === "openai" && openaiKey) provider = "openai";
+		else if (preference !== "local" && preference !== "ollama") {
+			if (geminiKey) provider = "gemini";
+			else if (openaiKey) provider = "openai";
+		}
+		if (provider === "gemini") {
+			body.provider = "gemini";
+			body.apiKey = geminiKey;
+		} else if (provider === "openai") {
+			body.provider = "openai";
+			body.apiKey = openaiKey;
+			const baseUrl = getStoredApiKey("OPENAI_BASE_URL");
+			if (baseUrl) body.baseUrl = baseUrl;
+		}
+
 		return this.requestWithKeepalive<ToolPlanResult>("/api/llm/tool-plan", {
 			method: "POST",
-			body: JSON.stringify({
-				messages,
-				model,
-				temperature,
-				timelineState: timelineState ?? null,
-			}),
+			body: JSON.stringify(body),
 		});
 	}
 

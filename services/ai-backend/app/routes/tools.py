@@ -10,9 +10,11 @@ import json
 import logging
 import re
 
+import httpx
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
+from app.services import cloud_llm
 from app.services.editor_tools import EDITOR_TOOLS, TOOL_PLAN_SYSTEM_PROMPT
 from app.services.model_backend import llm_backend
 from app.services.stream_utils import streamed_llm_response
@@ -32,6 +34,11 @@ class ToolPlanRequest(BaseModel):
     model: str | None = None
     temperature: float | None = None
     timeline_state: dict | None = Field(default=None, alias="timelineState")
+    # Cloud provider override: "gemini" | "openai" (OpenAI-compatible via
+    # base_url). api_key comes from the client's Settings → API Keys store.
+    provider: str | None = None
+    api_key: str | None = Field(default=None, alias="apiKey")
+    base_url: str | None = Field(default=None, alias="baseUrl")
 
 
 class ToolCallResult(BaseModel):
@@ -110,12 +117,16 @@ async def tool_plan(request: ToolPlanRequest):
     Returns {"message": str, "tool_calls": [{name, arguments}]}.
     The client executes the calls and posts the results back as new messages.
     """
-    available = await llm_backend.check_available()
-    if not available:
-        raise HTTPException(
-            status_code=503,
-            detail="No LLM backend available. Start Ollama or TurboQuant service.",
-        )
+    use_cloud = (
+        request.provider in ("gemini", "openai") and bool(request.api_key)
+    )
+    if not use_cloud:
+        available = await llm_backend.check_available()
+        if not available:
+            raise HTTPException(
+                status_code=503,
+                detail="No LLM backend available. Start Ollama or TurboQuant service.",
+            )
 
     messages: list[dict] = [{"role": "system", "content": TOOL_PLAN_SYSTEM_PROMPT}]
     if request.timeline_state:
@@ -131,12 +142,45 @@ async def tool_plan(request: ToolPlanRequest):
             messages.append({"role": msg.role, "content": msg.content})
 
     async def _work():
-        result = await llm_backend.chat_tools(
-            messages=messages,
-            tools=EDITOR_TOOLS,
-            model=request.model,
-            temperature=request.temperature if request.temperature is not None else 0.3,
+        temperature = (
+            request.temperature if request.temperature is not None else 0.3
         )
+        if use_cloud:
+            try:
+                if request.provider == "gemini":
+                    result = await cloud_llm.gemini_chat_tools(
+                        messages=messages,
+                        tools=EDITOR_TOOLS,
+                        api_key=request.api_key or "",
+                        model=request.model,
+                        temperature=temperature,
+                    )
+                else:
+                    result = await cloud_llm.openai_chat_tools(
+                        messages=messages,
+                        tools=EDITOR_TOOLS,
+                        api_key=request.api_key or "",
+                        model=request.model,
+                        base_url=request.base_url,
+                        temperature=temperature,
+                    )
+            except httpx.HTTPStatusError as exc:
+                raise HTTPException(
+                    status_code=502,
+                    detail=f"{request.provider} API error: {exc.response.status_code}",
+                ) from exc
+            except Exception as exc:
+                logger.exception("Cloud LLM tool-plan failed")
+                raise HTTPException(
+                    status_code=502, detail=f"Cloud LLM request failed: {exc}"
+                ) from exc
+        else:
+            result = await llm_backend.chat_tools(
+                messages=messages,
+                tools=EDITOR_TOOLS,
+                model=request.model,
+                temperature=temperature,
+            )
         content = result.get("content", "") or ""
         tool_calls = result.get("tool_calls") or []
 
