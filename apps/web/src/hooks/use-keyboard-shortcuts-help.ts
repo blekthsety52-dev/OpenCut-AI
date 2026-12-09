@@ -51,13 +51,15 @@ export function useKeyboardShortcutsHelp() {
 			}
 		}
 
-		for (const [actionId, keys] of Object.entries(actionToKeys)) {
+		// List every defined action — bound ones show their keys, unbound
+		// ones show an empty list so they can still be assigned a hotkey.
+		for (const actionId of Object.keys(ACTIONS)) {
 			if (!isAction(actionId)) continue;
 
 			const actionDef = ACTIONS[actionId];
 			result.push({
 				id: actionId,
-				keys,
+				keys: actionToKeys[actionId] ?? [],
 				description: actionDef.description,
 				category: actionDef.category,
 				action: actionId,

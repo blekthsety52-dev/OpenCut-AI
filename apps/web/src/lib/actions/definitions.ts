@@ -188,6 +188,11 @@ export const ACTIONS = {
 		category: "controls",
 		defaultShortcuts: ["ctrl+k"],
 	},
+	"show-keyboard-shortcuts": {
+		description: "Keyboard shortcuts cheat sheet",
+		category: "controls",
+		defaultShortcuts: ["ctrl+/"],
+	},
 	undo: {
 		description: "Undo",
 		category: "history",

@@ -9,27 +9,36 @@ import {
 	DropdownMenuSeparator,
 	DropdownMenuTrigger,
 } from "../ui/dropdown-menu";
-import Link from "next/link";
 import { RenameProjectDialog } from "./dialogs/rename-project-dialog";
 import { DeleteProjectDialog } from "./dialogs/delete-project-dialog";
 import { useRouter } from "next/navigation";
 
 import { ExportButton } from "./export-button";
 import { ThemeToggle } from "../theme-toggle";
-import { SOCIAL_LINKS } from "@/constants/site-constants";
 import { toast } from "sonner";
 import { useEditor } from "@/hooks/use-editor";
-import { CommandIcon, Logout05Icon, Search01Icon, SparklesIcon } from "@hugeicons/core-free-icons";
+import {
+	CommandIcon,
+	Logout05Icon,
+	Search01Icon,
+	SparklesIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { ShortcutsDialog } from "./dialogs/shortcuts-dialog";
 import { OpenCutAILogo } from "@/components/footer";
 import { cn } from "@/utils/ui";
-import { AIStatusIndicator, type AIStatusInfo } from "@/components/editor/ai/ai-status-indicator";
+import {
+	AIStatusIndicator,
+	type AIStatusInfo,
+} from "@/components/editor/ai/ai-status-indicator";
 import { ViralityScoreModal } from "@/components/editor/virality-score-modal";
 import { useAIStatus } from "@/hooks/use-ai-status";
 import { useAIStore } from "@/stores/ai-store";
 import { aiClient } from "@/lib/ai-client";
-import { MemoryStatusBar, type MemoryStatusInfo } from "@/components/editor/ai/memory-status-bar";
+import {
+	MemoryStatusBar,
+	type MemoryStatusInfo,
+} from "@/components/editor/ai/memory-status-bar";
 import { SaveStatus } from "@/components/editor/save-status";
 import { VersionControlBar } from "@/components/editor/version-control-bar";
 import { VersionControlDrawer } from "@/components/editor/version-control-drawer";
@@ -44,7 +53,8 @@ import {
 import { useAssetsPanelStore } from "@/stores/assets-panel-store";
 
 export function EditorHeader() {
-	const { isConnected, backendStatus, error, errorType, refresh } = useAIStatus();
+	const { isConnected, backendStatus, error, errorType, refresh } =
+		useAIStatus();
 	const toggleSetupGuide = useAIStore((s) => s.toggleSetupGuide);
 	const [vcDrawerOpen, setVcDrawerOpen] = useState(false);
 	const [viralityOpen, setViralityOpen] = useState(false);
@@ -53,7 +63,8 @@ export function EditorHeader() {
 	useEffect(() => {
 		const handler = () => setVcDrawerOpen((prev) => !prev);
 		window.addEventListener("opencut:toggle-vc-drawer", handler);
-		return () => window.removeEventListener("opencut:toggle-vc-drawer", handler);
+		return () =>
+			window.removeEventListener("opencut:toggle-vc-drawer", handler);
 	}, []);
 
 	const memoryStatus: MemoryStatusInfo = useMemo(
@@ -109,7 +120,10 @@ export function EditorHeader() {
 				<ExportButton />
 				<ThemeToggle />
 			</nav>
-			<VersionControlDrawer open={vcDrawerOpen} onOpenChange={setVcDrawerOpen} />
+			<VersionControlDrawer
+				open={vcDrawerOpen}
+				onOpenChange={setVcDrawerOpen}
+			/>
 			<ViralityScoreModal open={viralityOpen} onOpenChange={setViralityOpen} />
 		</header>
 	);
@@ -123,6 +137,14 @@ function ProjectDropdown() {
 	const router = useRouter();
 	const editor = useEditor();
 	const activeProject = editor.project.getActive();
+
+	// "show-keyboard-shortcuts" action (Ctrl+/) asks us to open the dialog
+	useEffect(() => {
+		const handleOpenShortcuts = () => setOpenDialog("shortcuts");
+		window.addEventListener("opencut:open-shortcuts", handleOpenShortcuts);
+		return () =>
+			window.removeEventListener("opencut:open-shortcuts", handleOpenShortcuts);
+	}, []);
 
 	const handleExit = async () => {
 		if (isExiting) return;
@@ -183,7 +205,10 @@ function ProjectDropdown() {
 		<>
 			<DropdownMenu>
 				<DropdownMenuTrigger asChild>
-					<Button variant="ghost" className="p-0 rounded-sm size-10 [&_svg]:!size-auto">
+					<Button
+						variant="ghost"
+						className="p-0 rounded-sm size-10 [&_svg]:!size-auto"
+					>
 						<OpenCutAILogo size={36} />
 					</Button>
 				</DropdownMenuTrigger>
@@ -235,8 +260,7 @@ function ProjectDropdown() {
 					</DropdownMenuItem>
 
 					<DropdownMenuSeparator />
-
-					</DropdownMenuContent>
+				</DropdownMenuContent>
 			</DropdownMenu>
 			<RenameProjectDialog
 				isOpen={openDialog === "rename"}
@@ -272,17 +296,62 @@ function FeaturesDialog({
 	const { setActiveTab } = useAssetsPanelStore();
 
 	const features = [
-		{ name: "AI Studio", desc: "AI-powered editing: remove silences, filler words, auto-caption", tab: "ai" as const, shortcut: "Ctrl+K" },
-		{ name: "Version History", desc: "Git-like commits, branches, merging, and diff for video — always in the header bar", shortcut: "Ctrl+Shift+S" },
-		{ name: "Media", desc: "Import and manage video, audio, and image files", tab: "media" as const },
-		{ name: "Text", desc: "Add and style text overlays on your video", tab: "text" as const },
-		{ name: "Captions & Transcript", desc: "Auto-generate subtitles from speech", tab: "captions" as const },
-		{ name: "Audio", desc: "Sound effects, AI voiceover, and podcast clip extraction", tab: "audio" as const },
-		{ name: "Elements", desc: "Stickers, emojis, and overlay transitions", tab: "elements" as const },
-		{ name: "Visuals", desc: "Effects, color filters, and manual adjustments", tab: "visuals" as const },
-		{ name: "Brand Kit", desc: "Brand colors, fonts, logos, and quick overlays", tab: "brandkit" as const },
-		{ name: "Fact Check", desc: "AI-powered claim verification (in Settings)", tab: "settings" as const },
-		{ name: "Command Palette", desc: "Search any feature, action, or shortcut instantly", shortcut: "Ctrl+Shift+P" },
+		{
+			name: "AI Studio",
+			desc: "AI-powered editing: remove silences, filler words, auto-caption",
+			tab: "ai" as const,
+			shortcut: "Ctrl+K",
+		},
+		{
+			name: "Version History",
+			desc: "Git-like commits, branches, merging, and diff for video — always in the header bar",
+			shortcut: "Ctrl+Shift+S",
+		},
+		{
+			name: "Media",
+			desc: "Import and manage video, audio, and image files",
+			tab: "media" as const,
+		},
+		{
+			name: "Text",
+			desc: "Add and style text overlays on your video",
+			tab: "text" as const,
+		},
+		{
+			name: "Captions & Transcript",
+			desc: "Auto-generate subtitles from speech",
+			tab: "captions" as const,
+		},
+		{
+			name: "Audio",
+			desc: "Sound effects, AI voiceover, and podcast clip extraction",
+			tab: "audio" as const,
+		},
+		{
+			name: "Elements",
+			desc: "Stickers, emojis, and overlay transitions",
+			tab: "elements" as const,
+		},
+		{
+			name: "Visuals",
+			desc: "Effects, color filters, and manual adjustments",
+			tab: "visuals" as const,
+		},
+		{
+			name: "Brand Kit",
+			desc: "Brand colors, fonts, logos, and quick overlays",
+			tab: "brandkit" as const,
+		},
+		{
+			name: "Fact Check",
+			desc: "AI-powered claim verification (in Settings)",
+			tab: "settings" as const,
+		},
+		{
+			name: "Command Palette",
+			desc: "Search any feature, action, or shortcut instantly",
+			shortcut: "Ctrl+Shift+P",
+		},
 	];
 
 	return (
