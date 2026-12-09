@@ -24,6 +24,10 @@ const nextConfig: NextConfig = {
 		const aiBackend =
 			process.env.AI_BACKEND_PROXY_TARGET || "http://localhost:8420";
 		const ollama = process.env.OLLAMA_PROXY_TARGET || "http://localhost:11434";
+		const whisper =
+			process.env.WHISPER_PROXY_TARGET || "http://localhost:8421";
+		const tts = process.env.TTS_PROXY_TARGET || "http://localhost:8422";
+		const image = process.env.IMAGE_PROXY_TARGET || "http://localhost:8423";
 		return [
 			{
 				source: "/api/ai/:path*",
@@ -32,6 +36,18 @@ const nextConfig: NextConfig = {
 			{
 				source: "/api/ollama/:path*",
 				destination: `${ollama}/:path*`,
+			},
+			{
+				source: "/api/whisper/:path*",
+				destination: `${whisper}/:path*`,
+			},
+			{
+				source: "/api/tts/:path*",
+				destination: `${tts}/:path*`,
+			},
+			{
+				source: "/api/image/:path*",
+				destination: `${image}/:path*`,
 			},
 		];
 	},

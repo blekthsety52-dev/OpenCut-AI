@@ -119,6 +119,10 @@ services:
       - WHISPER_COMPUTE_TYPE=int8
     volumes:
       - whisper_models:/root/.cache
+    deploy:
+      resources:
+        limits:
+          memory: 4g
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8421/health || exit 1"]
       interval: 30s
@@ -158,6 +162,10 @@ services:
     volumes:
       - image_models:/root/.cache
       - image_generated:/app/generated
+    deploy:
+      resources:
+        limits:
+          memory: 5g
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8423/health || exit 1"]
       interval: 30s
@@ -292,11 +300,14 @@ services:
         - NEXT_PUBLIC_MARBLE_API_URL=${NEXT_PUBLIC_MARBLE_API_URL:-https://api.marblecms.com}
         - NEXT_PUBLIC_AI_BACKEND_URL=${NEXT_PUBLIC_AI_BACKEND_URL:-/api/ai}
         - NEXT_PUBLIC_OLLAMA_URL=${NEXT_PUBLIC_OLLAMA_URL:-/api/ollama}
-        - NEXT_PUBLIC_WHISPER_SERVICE_URL=${NEXT_PUBLIC_WHISPER_SERVICE_URL:-http://localhost:8421}
-        - NEXT_PUBLIC_TTS_SERVICE_URL=${NEXT_PUBLIC_TTS_SERVICE_URL:-http://localhost:8422}
-        - NEXT_PUBLIC_IMAGE_SERVICE_URL=${NEXT_PUBLIC_IMAGE_SERVICE_URL:-http://localhost:8423}
+        - NEXT_PUBLIC_WHISPER_SERVICE_URL=${NEXT_PUBLIC_WHISPER_SERVICE_URL:-/api/whisper}
+        - NEXT_PUBLIC_TTS_SERVICE_URL=${NEXT_PUBLIC_TTS_SERVICE_URL:-/api/tts}
+        - NEXT_PUBLIC_IMAGE_SERVICE_URL=${NEXT_PUBLIC_IMAGE_SERVICE_URL:-/api/image}
         - AI_BACKEND_PROXY_TARGET=${AI_BACKEND_PROXY_TARGET:-http://ai-backend:8420}
         - OLLAMA_PROXY_TARGET=${OLLAMA_PROXY_TARGET:-http://ollama:11434}
+        - WHISPER_PROXY_TARGET=${WHISPER_PROXY_TARGET:-http://whisper-service:8421}
+        - TTS_PROXY_TARGET=${TTS_PROXY_TARGET:-http://tts-service:8422}
+        - IMAGE_PROXY_TARGET=${IMAGE_PROXY_TARGET:-http://image-service:8423}
     restart: unless-stopped
     ports:
       - "3100:3000"
@@ -319,11 +330,14 @@ services:
       - R2_SECRET_ACCESS_KEY=${R2_SECRET_ACCESS_KEY:-placeholder}
       - R2_BUCKET_NAME=${R2_BUCKET_NAME:-opencut-transcription}
       - MODAL_TRANSCRIPTION_URL=${MODAL_TRANSCRIPTION_URL:-http://localhost:0}
-      - NEXT_PUBLIC_WHISPER_SERVICE_URL=${NEXT_PUBLIC_WHISPER_SERVICE_URL:-http://localhost:8421}
-      - NEXT_PUBLIC_TTS_SERVICE_URL=${NEXT_PUBLIC_TTS_SERVICE_URL:-http://localhost:8422}
-      - NEXT_PUBLIC_IMAGE_SERVICE_URL=${NEXT_PUBLIC_IMAGE_SERVICE_URL:-http://localhost:8423}
+      - NEXT_PUBLIC_WHISPER_SERVICE_URL=${NEXT_PUBLIC_WHISPER_SERVICE_URL:-/api/whisper}
+      - NEXT_PUBLIC_TTS_SERVICE_URL=${NEXT_PUBLIC_TTS_SERVICE_URL:-/api/tts}
+      - NEXT_PUBLIC_IMAGE_SERVICE_URL=${NEXT_PUBLIC_IMAGE_SERVICE_URL:-/api/image}
       - AI_BACKEND_PROXY_TARGET=${AI_BACKEND_PROXY_TARGET:-http://ai-backend:8420}
       - OLLAMA_PROXY_TARGET=${OLLAMA_PROXY_TARGET:-http://ollama:11434}
+      - WHISPER_PROXY_TARGET=${WHISPER_PROXY_TARGET:-http://whisper-service:8421}
+      - TTS_PROXY_TARGET=${TTS_PROXY_TARGET:-http://tts-service:8422}
+      - IMAGE_PROXY_TARGET=${IMAGE_PROXY_TARGET:-http://image-service:8423}
     depends_on:
       db:
         condition: service_healthy
