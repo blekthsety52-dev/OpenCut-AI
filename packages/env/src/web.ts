@@ -9,7 +9,10 @@ const webEnvSchema = z.object({
 	// Public
 	NEXT_PUBLIC_SITE_URL: z.url().default("http://localhost:3000"),
 	NEXT_PUBLIC_MARBLE_API_URL: z.url().default("https://api.marblecms.com"),
-	NEXT_PUBLIC_AI_BACKEND_URL: z.url().default("http://localhost:8420"),
+	// Absolute URL or same-origin path (e.g. "/api/ai" behind a Next.js rewrite)
+	NEXT_PUBLIC_AI_BACKEND_URL: z
+		.union([z.url(), z.string().startsWith("/")])
+		.default("http://localhost:8420"),
 
 	// Server — required for the app to function
 	DATABASE_URL: z
